@@ -17,12 +17,13 @@ import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { AREAS } from "./rules.js";
 import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, hexNoise, hexGeometry, AXIS_Y } from "./board/geometry.js";
-import { loadModels, floatGeometry, DWARF_HEIGHT, DWARF_ATTACK, DWARF_IDLE, FALL_END } from "./board/models.js";
+import { loadModels, floatGeometry, DWARF_HEIGHT, DWARF_ATTACK, DWARF_IDLE } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
 import { cardArtMethods } from "./board/card-art.js";
-import { dragonMethods } from "./board/dragon.js";
+import { dragonMethods, FLIGHT_TIME, glideTime } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
+import { FALL_TIME, GUARD_COVERED } from "./anim/dragon-clips.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -583,35 +584,47 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
      * @param {{dragon: {pos: number[], netted: boolean, left: number} | null,
      *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
      *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
+     *          reachHexes?: number[][], reachDwarves?: number[],
+     *          threats?: {target: number, dmg: number, blocked: boolean}[],
      *          hover: number[] | null}} view
      *   pickedDwarves: dwarves already picked for the play (Rally); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
+     *   reachHexes, reachDwarves: what a hovered card could reach, lit faintly and steadily
+     *   threats: the hits of an attack waiting for an answer (target -1 is the dragon), shown
+     *   over the figures they would land on
      */
     update(view) {
         const first = !this.view || view.snap;
         const picked = view.pickedDwarves || [];
+        const reachDwarves = view.reachDwarves || [];
+        const threats = view.threats || [];
         this.view = view;
         const D = this.dragon;
         D.figure.visible = !!view.dragon;
         if (view.dragon) {
             const to = hexCentre(view.dragon.pos[0], view.dragon.pos[1]);
-            if (!D.pos || first) D.figure.position.copy(to);
-            else if (!D.pos.equals(to))
+            if (!D.pos || first) {
+                D.figure.position.copy(to);
+                D.states.send("reset");
+            } else if (!D.pos.equals(to)) {
                 D.move = {
                     from: D.figure.position.clone(),
                     to,
                     t: 0,
                     fly: D.nextFly,
                 };
+                if (D.nextFly) D.states.send("takeoff");
+            }
             D.nextFly = false;
             D.pos = to;
             D.hex = view.dragon.pos.slice();
             D.label.hidden = false;
             D.label.textContent = String(view.dragon.left);
             D.label.title = view.dragon.left + " wounds until the dragon falls";
-            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_END : 0.001;
+            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_TIME : 0.001;
             if (view.dragon.left > 0) D.fall = 0;
         } else D.label.hidden = true;
+        if (view.dragon) this.showThreats(D.label, threats.filter((t) => t.target === -1));
 
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
@@ -639,6 +652,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             d.label.append(name, hp);
             d.label.title =
                 this.options.dwarves[i].name + ": " + v.hp + " health";
+            this.showThreats(d.label, threats.filter((t) => t.target === i));
             if (!v.alive && !d.dead) {
                 d.dead = true;
                 if (first) {
@@ -651,17 +665,31 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.standUp(d);
                 this.playDwarf(i, DWARF_IDLE[i], { loop: true });
             }
-            d.ring.visible = view.targetDwarves.includes(i) && !picked.includes(i);
+            const target = view.targetDwarves.includes(i) && !picked.includes(i);
+            d.ring.visible = target || reachDwarves.includes(i);
+            d.ringFaint = !target;
         });
 
         const lit = new Set(view.targetHexes.map((h) => h[0] + "," + h[1]));
+        const reach = new Set((view.reachHexes || []).map((h) => h[0] + "," + h[1]));
         const pickedHexes = new Set(picked.map((i) => view.dwarves[i].pos).filter(Boolean).map((p) => p[0] + "," + p[1]));
         const hover = view.hover ? view.hover[0] + "," + view.hover[1] : null;
         for (const [key, tile] of this.tiles) {
             tile.target = lit.has(key);
+            tile.reach = reach.has(key);
             tile.picked = pickedHexes.has(key);
             tile.hover = key === hover;
-            tile.fill.visible = tile.target || tile.picked || tile.hover;
+            tile.fill.visible = tile.target || tile.reach || tile.picked || tile.hover;
+        }
+    }
+
+    /** Adds a damage chip per incoming hit to a figure's label: red, or struck through once blocked. */
+    showThreats(label, hits) {
+        for (const h of hits) {
+            const chip = document.createElement("span");
+            chip.className = "threat" + (h.blocked ? " blocked" : "");
+            chip.textContent = "-" + h.dmg;
+            label.appendChild(chip);
         }
     }
 
@@ -726,16 +754,16 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                     this.playDwarf(f.target, "Death_A", { hold: true });
                     this.lieDown(f.target);
                 });
-            else if (f.t === "block")
+            else if (f.t === "block" && f.target >= 0)
                 this.later(delay, () => {
-                    if (f.target >= 0) {
-                        this.blockDwarf(f.target);
-                        this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
-                    } else {
-                        this.dragonGuard(this.attackerPosition(pa));
-                        this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
-                    }
+                    this.blockDwarf(f.target);
+                    this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
+            else if (f.t === "block") {
+                // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
+                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
+                this.later(delay, () => this.popText(this.dragon.figure, 1.7, "Guarded", "blocked"));
+            }
             else if (f.t === "wound") {
                 // several wounds from one hit rise one after another
                 const n = wounds++;
@@ -771,8 +799,11 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     dwarvesStrike(attack, aimed, guarded) {
         for (const i of attack.by) {
             this.faceDragon(i, true);
-            if (attack.k !== "crossbow") this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
-            else if (aimed) {
+            if (attack.k !== "crossbow") {
+                this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
+                // he steps in to the dragon as he swings, so the blow reaches it
+                this.lungeDwarf(i, 0.5, 0.45);
+            } else if (aimed) {
                 this.playDwarf(i, "2H_Ranged_Shoot", { then: DWARF_IDLE[i] });
                 this.shootBolt(i, 0.1, guarded);
             } else {
@@ -785,10 +816,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return attack.k === "crossbow" && !aimed ? 0.85 : 0.45;
     }
 
-    /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */
+    /** Seconds until the dragon finishes the glide or flight it is on, 0 when it stands still. */
     dragonLandsIn() {
         const mv = this.dragon.move;
-        return mv ? Math.max(0, 1 - mv.t) * (mv.fly ? 1.3 : 0.8) : 0;
+        if (!mv) return 0;
+        const length = mv.fly ? FLIGHT_TIME : glideTime(mv.from.distanceTo(mv.to));
+        return Math.max(0, 1 - mv.t) * length;
     }
 
     /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
@@ -806,6 +839,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.figure.position.copy(D.exit.from);
             D.exit = null;
         }
+        if (D) D.states.send("reset");
         for (const d of this.dwarves) {
             if (d.meet && d.pos) d.figure.position.copy(d.pos);
             d.meet = null;
@@ -887,17 +921,18 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 tile.fill.material.opacity = 0.55;
                 continue;
             }
+            const steady = !tile.target && !tile.hover && tile.reach;
             tile.fill.material.color.set(
-                tile.target ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
+                tile.target || steady ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
             );
-            tile.fill.material.opacity = tile.target
-                ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0)
-                : 0.22;
+            if (steady) tile.fill.material.opacity = 0.16;
+            else tile.fill.material.opacity = tile.target ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0) : 0.22;
         }
         for (const d of this.dwarves) {
             if (!d.ring.visible) continue;
-            d.ring.material.opacity = 0.55 + 0.45 * pulse;
-            d.ring.scale.setScalar(1 + 0.06 * pulse);
+            // a dwarf a hovered card could reach: a faint, still ring
+            d.ring.material.opacity = d.ringFaint ? 0.35 : 0.55 + 0.45 * pulse;
+            d.ring.scale.setScalar(d.ringFaint ? 1 : 1 + 0.06 * pulse);
         }
     }
 

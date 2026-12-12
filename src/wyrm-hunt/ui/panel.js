@@ -1,13 +1,21 @@
-// The action orbs and the side panel with the player's controls.
-import { AREAS, DWARVES, HAND_MAX, actorOf, canFury, woundPlan } from "../rules.js";
+// The action orbs and the controls floating above the hand.
+import { DWARVES, HAND_MAX, actorOf, canFury, defenceKind } from "../rules.js";
 import { icon } from "../icons.js";
 import { $, el } from "./dom.js";
-import { nameOf } from "./members.js";
 import { sendAct } from "./moves.js";
 import { seatOf } from "./room.js";
-import { pickArea, toggleBlock } from "./choices.js";
-import { me, SIDE_NAME } from "./state.js";
-import { blocksAvailable, PICKING, picks, turnState } from "./turn.js";
+import { answerAttack, dropBlocks, tapHit } from "./choices.js";
+import { me, DWARF_COLOUR, DWARF_LETTER, SIDE_NAME } from "./state.js";
+import { PICKING, picks, turnState } from "./turn.js";
+
+// whether the pointer is on something that costs an action (a playable card, the deck)
+let costHovered = false;
+
+/** Makes the orb that a play or draw would spend flicker, while the pointer is on it. */
+export function showCost(on) {
+    costHovered = on;
+    $("orbs").classList.toggle("spend", on || picks().card >= 0);
+}
 
 /** The action orbs, the deck, and the actions that are not cards (break free, fury). */
 export function renderActions(g) {
@@ -31,18 +39,18 @@ export function renderActions(g) {
         count.title = "Cards in your hand, of the " + HAND_MAX + " you may keep at the end of an action";
     }
     const playing = st && st.winner === -1 && st.phase === "play";
+    const mine = PICKING.has(turnState());
     if (playing) {
         const left = st.pending || st.needDiscard ? 0 : st.actionsMax - st.actionsUsed;
-        for (let i = 0; i < st.actionsMax; i++) orbs.appendChild(el("i", { className: "orb" + (i < left ? " on" : "") }));
-        orbs.className = "orbs" + (actorOf(st) === slot ? "" : " theirs");
+        for (let i = 0; i < st.actionsMax; i++) orbs.appendChild(el("i", { className: "orb" + (i < left ? " on" : "") + (i === left - 1 ? " next" : "") }));
+        orbs.className = "orbs" + (actorOf(st) === slot ? "" : " theirs") + (mine && (costHovered || picks().card >= 0) ? " spend" : "");
         orbs.appendChild(el("span", { className: "label" }, st.turn === slot ? "Your actions" : SIDE_NAME[st.turn] + "'s actions"));
     }
-    const mine = PICKING.has(turnState());
     if (slot !== -1 && st) {
         const canDraw = mine && st.decks[slot].length > 0 && st.actionsUsed < st.actionsMax;
         deck.disabled = !canDraw;
         deck.classList.toggle("ready", canDraw);
-        deck.append(icon("deck"), el("span", { className: "count" }, String(st.decks[slot].length)));
+        deck.append(icon("deck"), el("span", { className: "count" }, String(st.decks[slot].length)), el("span", { className: "gain" }, "+2"));
         deck.hidden = false;
     } else deck.hidden = true;
     if (!mine) return;
@@ -56,31 +64,29 @@ export function renderActions(g) {
         bar.appendChild(b);
     }
 }
+
 export function renderPanel(g) {
     const panel = $("panel");
     const st = g.state;
     const sel = picks();
     panel.textContent = "";
     panel.hidden = true;
-    panel.classList.remove("bare");
     switch (turnState()) {
         case "hands": {
             panel.hidden = false;
-            panel.appendChild(el("p", { className: "note" }, "Before play begins, each side may exchange its whole starting hand once."));
             const row = el("div", { className: "row" });
-            const keep = el("button", { type: "button", className: "btn primary" }, "Keep hand");
+            const keep = el("button", { type: "button", className: "btn primary" }, "Keep");
             keep.addEventListener("click", () => sendAct({ t: "keep" }));
             row.append(keep, redrawButton());
             panel.appendChild(row);
             return;
         }
         case "placing": {
-            // the hint line says what to do; the panel only holds the buttons, floating above the hand
+            // the hint line says what to do; the panel only holds the buttons
             const placed = sel.place.indexOf(null) === -1;
             const canRedraw = !st.redrawn[sel.slot];
             if (!placed && !canRedraw) return;
             panel.hidden = false;
-            panel.classList.add("bare");
             const row = el("div", { className: "row" });
             if (canRedraw) row.appendChild(redrawButton());
             if (placed) {
@@ -93,97 +99,84 @@ export function renderPanel(g) {
         }
         case "blocking":
             panel.hidden = false;
-            renderBlocks(panel, st, sel);
+            renderHits(panel, st, sel.blocks, true);
             return;
         case "discarding": {
             panel.hidden = false;
-            panel.appendChild(el("p", { className: "note" }, "Hand's full. Select cards to discard:"));
-            panel.appendChild(el("p", { className: "discard-count" }, sel.discard.length + "/" + st.needDiscard));
-            const ok = el("button", { type: "button", className: "btn primary" }, "Discard");
+            const ok = el("button", { type: "button", className: "btn primary" });
+            ok.append(icon("close"), "Discard " + sel.discard.length + "/" + st.needDiscard);
             ok.disabled = sel.discard.length !== st.needDiscard;
             ok.addEventListener("click", () => sendAct({ t: "discard", cards: sel.discard.slice() }));
             panel.appendChild(ok);
             return;
         }
-        case "confirm": {
-            // a card with two usable options shows them above the card itself (see optionPop)
-            const plan = woundPlan(st, sel.chosen);
-            if (!plan || !plan.choose) return;
-            panel.hidden = false;
-            for (let k = plan.armorLeft; k < plan.total; k++) panel.appendChild(areaPick(st, plan, k, sel.alloc));
-            return;
-        }
         case "watching":
             if (!st || st.winner !== -1 || !st.pending) return;
             panel.hidden = false;
-            panel.appendChild(el("p", { className: "note" }, "Waiting for " + nameOf(g.players[actorOf(st)]) + " to decide on blocks."));
+            renderHits(panel, st, [], false);
             return;
     }
 }
 
-/** The answer to an attack: one toggle per hit, then confirm. */
-function renderBlocks(panel, st, sel) {
-    const avail = blocksAvailable(sel);
-    panel.appendChild(
-        el("p", { className: "note" }, "Incoming attack. Block hits with your " + (sel.slot === 1 ? "Shields" : "Guards") + " (" + avail + " available, one per hit)."),
-    );
-    const row = el("div", { className: "row" });
-    st.pending.hits.forEach((h, i) => {
-        const on = sel.blocks.includes(i);
-        const who = h.target === -1 ? "dragon" : DWARVES[h.target].name;
-        const b = el(
-            "button",
-            { type: "button", className: "btn", "aria-pressed": on ? "true" : "false" },
-            (on ? "Blocking" : "Block") + " hit " + (i + 1) + ": " + who + " takes " + h.dmg,
-        );
-        b.addEventListener("click", () => toggleBlock(i));
-        row.appendChild(b);
-    });
-    panel.appendChild(row);
-    const ok = el("button", { type: "button", className: "btn primary" }, sel.blocks.length ? "Confirm blocks" : "Take the hits");
-    ok.addEventListener("click", () => sendAct({ t: "respond", block: sel.blocks.slice() }));
-    panel.appendChild(ok);
-}
-
-/** What a full wound area takes from the dragon. */
-const AREA_LOSS = { 1: "can no longer fly", 2: "can no longer breathe fire", 3: "can no longer move" };
-
 /**
- * The choice of area for dragon wound k past the armour: three round icon buttons. The line
- * above says what the hovered (else the chosen) area's hit does; full areas are greyed out.
+ * The attack waiting for an answer, one round token per hit: who is hit, by what, and how hard.
+ * The defender taps a token to block that hit, and taps it again to answer the attack.
  */
-function areaPick(st, plan, k, alloc) {
-    const box = el("div", { className: "area-choice" });
-    const line = el("p", { className: "note" });
-    const several = plan.total - plan.armorLeft > 1;
-    // the wounds before this one count towards how full each area is
-    const filled = st.dragon.w.slice();
-    for (let j = plan.armorLeft; j < k; j++) filled[alloc[j]]++;
-    const describe = (a) => {
-        const after = filled[a] + 1;
-        const what = after >= AREAS[a].cap ? "the dragon " + AREA_LOSS[a] : after + " of " + AREAS[a].cap + " wounds";
-        line.textContent = (several ? "Wound " + (k - plan.armorLeft + 1) + ": " : "Wound past the armour: ") + AREAS[a].name + ", " + what + ".";
-    };
-    const row = el("div", { className: "area-pick" });
-    for (const a of [1, 2, 3]) {
-        const full = filled[a] >= AREAS[a].cap;
-        const b = el("button", {
-            type: "button",
-            "aria-pressed": alloc[k] === a ? "true" : "false",
-            "aria-label": AREAS[a].name,
-            title: full ? AREAS[a].name + " is full" : AREAS[a].name,
-        });
-        b.appendChild(icon(AREAS[a].name.toLowerCase()));
-        b.disabled = full;
-        b.addEventListener("pointerenter", () => describe(a));
-        b.addEventListener("pointerleave", () => describe(alloc[k]));
-        b.addEventListener("click", () => pickArea(k, a));
-        row.appendChild(b);
+function renderHits(panel, st, blocks, mine) {
+    const P = st.pending;
+    const row = el("div", { className: "hits" + (mine ? "" : " theirs") });
+    P.hits.forEach((_, i) => row.appendChild(hitToken(P, i, blocks.includes(i), mine)));
+    panel.appendChild(row);
+    if (!mine) return;
+    // the buttons share one row, so the tokens stay put under the pointer for the second tap
+    const buttons = el("div", { className: "row" });
+    if (blocks.length) {
+        const cancel = el("button", { type: "button", className: "btn" }, "Cancel");
+        cancel.addEventListener("click", dropBlocks);
+        buttons.appendChild(cancel);
     }
-    describe(alloc[k]);
-    box.append(line, row);
-    return box;
+    const answer = el("button", { type: "button", className: "btn primary answer" });
+    if (blocks.length) answer.append(icon(defenceKind(P.defender)), "Block");
+    else answer.append(icon("drop"), "Take the hits");
+    answer.addEventListener("click", answerAttack);
+    buttons.appendChild(answer);
+    panel.appendChild(buttons);
 }
+
+function hitToken(P, i, blocked, mine) {
+    const h = P.hits[i];
+    const target = h.target === -1 ? "Dragon" : DWARVES[h.target].name;
+    const b = el("button", { type: "button", className: "hit-token" + (blocked ? " blocked" : ""), "aria-pressed": blocked ? "true" : "false" });
+    b.disabled = !mine;
+    if (!mine) b.title = target + " takes " + h.dmg;
+    else b.title = blocked ? "Blocked. Tap again to confirm." : target + " takes " + h.dmg + ". Tap to block.";
+    b.append(el("span", { className: "hit-name" }, target), portrait(h.target), attackBadge(P, i), el("span", { className: "hit-dmg" }, "-" + h.dmg));
+    if (blocked) b.appendChild(el("span", { className: "stamp" })).appendChild(icon(defenceKind(P.defender)));
+    b.addEventListener("click", () => tapHit(i));
+    return b;
+}
+
+/** The figure a hit lands on: the dragon's head, or the dwarf's coloured letter. */
+function portrait(target) {
+    if (target === -1) return icon("dragon", "hit-face dragon");
+    const medal = el("span", { className: "hit-face medal" }, DWARF_LETTER[target]);
+    medal.style.setProperty("--dwarf", DWARF_COLOUR[target]);
+    return medal;
+}
+
+/** What the hit comes from: the attack's icon, with the striking dwarf's letter on a dwarf attack. */
+function attackBadge(P, i) {
+    const badge = el("span", { className: "hit-by" });
+    badge.appendChild(icon(P.k || (P.attacker === 0 ? "dragon" : "dwarf")));
+    const by = P.by ? P.by[i] : undefined;
+    if (by !== undefined) {
+        const who = el("b", {}, DWARF_LETTER[by]);
+        who.style.setProperty("--dwarf", DWARF_COLOUR[by]);
+        badge.appendChild(who);
+    }
+    return badge;
+}
+
 /** The button for the advanced rule: four new cards for the whole starting hand. */
 function redrawButton() {
     const b = el("button", { type: "button", className: "btn" }, "New hand");

@@ -12,7 +12,7 @@ import { $ } from "./dom.js";
 import { renderGame } from "./hud.js";
 import { curGame, refresh } from "./screens.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
-import { picks, targetsNow, turnState } from "./turn.js";
+import { cardReach, picks, targetsNow, turnState } from "./turn.js";
 
 let board3dGame = null;
 export function startBoard() {
@@ -75,6 +75,8 @@ export function draw() {
     }
     const T = targetsNow();
     const sel = picks();
+    // a hovered card, before any is picked, faintly lights what it could reach
+    const reach = ui.handHover !== -1 ? cardReach(ui.handHover) : null;
     // while placing, the dwarves stand where the player has put them so far
     const setup = turnState() === "placing";
     // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
@@ -101,9 +103,18 @@ export function draw() {
         }),
         targetHexes: ALL_HEXES.filter(([q, r]) => T.hexes.has(hk(q, r))),
         targetDwarves: Array.from(T.dwarves),
+        reachHexes: reach ? ALL_HEXES.filter(([q, r]) => reach.hexes.has(hk(q, r))) : [],
+        reachDwarves: reach ? Array.from(reach.dwarves) : [],
         pickedDwarves: sel.picks,
+        threats: threatsOf(st, sel),
         hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
     });
+}
+/** The hits of an attack waiting for an answer, each marked blocked once the defender has picked a block for it. */
+function threatsOf(st, sel) {
+    if (!st.pending) return [];
+    const blocking = turnState() === "blocking";
+    return st.pending.hits.map((h, i) => ({ target: h.target, dmg: h.dmg, blocked: blocking && sel.blocks.includes(i) }));
 }
 /**
  * Where a planned Step or March would take dwarf i: the hovered hex while choosing its

@@ -1,6 +1,6 @@
 // Picking a play: taps on cards, options, dwarves and hexes go to the turn machine (turn.js);
 // this module adds the sounds and messages, and sends a play once it is complete.
-import { wireAct } from "../rules.js";
+import { blockCards, defenceKind, hasDefence, KIND_NAME, wireAct } from "../rules.js";
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
 import { flash } from "./hud.js";
@@ -30,6 +30,7 @@ export function cardClick(id) {
     const state = turnState();
     if (state === "hands") return flash("Keep your hand or draw a new one first.");
     if (state === "placing") return flash("Place the dwarves first.");
+    if (state === "blocking") return blockWith(id);
     if (state === "watching" && g.state.phase === "hands") return flash("The dragon is looking at its hand.");
     if (state === "watching" && g.state.phase === "setup") return flash("The dwarves are taking position.");
     if (state === "discarding") {
@@ -47,11 +48,35 @@ export function cardClick(id) {
 export function setOpt(oi) {
     pick({ type: "option", oi });
 }
-export function toggleBlock(i) {
-    pick({ type: "block", i });
+/** A tap on hit i of the attack: blocks it, or answers the attack when it is blocked already. */
+export function tapHit(i) {
+    if (turnState() !== "blocking") return;
+    if (picks().blocks.includes(i)) return answerAttack();
+    if (pick({ type: "block", i })) sound("lock", { v: 0.7 });
 }
-export function pickArea(k, a) {
-    pick({ type: "area", k, a });
+/** Answers the attack with the blocks picked so far (none: take every hit). */
+export function answerAttack() {
+    if (turnState() !== "blocking") return;
+    sendAct({ t: "respond", block: picks().blocks.slice() });
+}
+/** Drops every block picked so far. */
+export function dropBlocks() {
+    if (pick({ type: "cancel" })) sound("unpick", { v: 0.6 });
+}
+/**
+ * A tap on a card while answering an attack: a Guard or Shield blocks the next open hit, and
+ * a card already set to be spent on a block answers the attack.
+ */
+function blockWith(id) {
+    const ctx = picks();
+    if (!hasDefence(id, ctx.slot)) return flash("Only " + KIND_NAME[defenceKind(ctx.slot)] + "s can block.");
+    if (blockCards(ctx.st.hands[ctx.slot], ctx.slot, ctx.blocks.length).includes(id)) return answerAttack();
+    const open = ctx.st.pending.hits.findIndex((_, i) => !ctx.blocks.includes(i));
+    if (open !== -1) tapHit(open);
+}
+/** Puts the next wound of the chosen play into dragon area `a`. */
+export function pickArea(a) {
+    if (pick({ type: "area", a })) sound("stamp", { v: 0.6 });
 }
 export function boardPick(clientX, clientY) {
     const state = turnState();

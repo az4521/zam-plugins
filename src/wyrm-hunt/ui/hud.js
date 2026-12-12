@@ -8,10 +8,15 @@ import {
     cardIds,
     totalWounds,
     actorOf,
+    defenceKind,
+    hitPreview,
+    KIND_NAME,
     playOptions,
+    woundPlan,
 } from "../rules.js";
 import { icon } from "../icons.js";
 import { sound } from "../audio.js";
+import { pickArea } from "./choices.js";
 import { $, el } from "./dom.js";
 import { renderEnding } from "./ending.js";
 import { renderHand } from "./hand.js";
@@ -59,7 +64,7 @@ function statusText(g) {
     const actor = actorOf(st);
     if (st.pending)
         return actor === slot
-            ? ["Choose which hits to block.", "mine"]
+            ? ["Incoming attack!", "mine"]
             : [
                   "Waiting for " +
                       nameOf(g.players[actor]) +
@@ -87,7 +92,7 @@ function hintText(g) {
             return next === -1 ? "All placed. Confirm, or tap a dwarf to pick it up." : "Tap a glowing hex for the " + DWARVES[next].name + ".";
         }
         case "blocking":
-            return "Tap the hits to block, then confirm.";
+            return "Tap a hit to block it with a " + KIND_NAME[defenceKind(slot)] + ". Tap it again to confirm.";
         case "discarding":
             return "Tap " + st.needDiscard + " card(s) to throw away.";
         case "ready":
@@ -97,7 +102,7 @@ function hintText(g) {
         case "option":
             return "Pick one of the card's options.";
         case "confirm":
-            return "Press Play to confirm.";
+            return choosingArea(st) ? "Tap Flight, Fire or Move on the dragon's mat to place the wound." : "Press Play to confirm.";
         case "target":
             return targetHint(st, sel);
         default:
@@ -206,10 +211,11 @@ function timerSparks(share, count) {
 /**
  * A row of round wound spaces, like the ones on the original player mats. Each wound is a
  * blood token; tokens added since the last render grow in and stamp down, so it is clear
- * what was just hit.
+ * what was just hit. The `coming` wounds of an attack being picked or answered show as
+ * pulsing see-through tokens after them.
  */
 const woundsSeen = new Map(); // row key -> wounds shown last time
-function woundSlots(key, wounds, total) {
+function woundSlots(key, wounds, total, coming = 0) {
     const row = el("span", { className: "slots" });
     const before = woundsSeen.has(key) ? woundsSeen.get(key) : wounds;
     woundsSeen.set(key, wounds);
@@ -226,25 +232,64 @@ function woundSlots(key, wounds, total) {
                 setTimeout(() => sound("stamp", { v: 0.9, gap: 0 }), delay + 300);
             }
             slot.appendChild(token);
+        } else if (i < wounds + coming) {
+            const ghost = el("span", { className: "token ghost" });
+            ghost.appendChild(icon("drop"));
+            slot.appendChild(ghost);
         }
         row.appendChild(slot);
     }
     return row;
 }
+/**
+ * Where the attack being picked or answered would land: the wounds each dragon area gains and
+ * the health each dwarf loses. Null when no attack is on.
+ */
+function incomingWounds(st) {
+    const state = turnState();
+    const sel = picks();
+    if (st.pending) return hitPreview(st, st.pending.hits, state === "blocking" ? sel.blocks : [], st.pending.alloc);
+    if (state === "confirm" && sel.chosen.hits) return hitPreview(st, sel.chosen.hits, [], sel.alloc);
+    return null;
+}
+/** Whether the player is choosing where the wounds of their attack go past the dragon's armour. */
+function choosingArea(st) {
+    if (turnState() !== "confirm") return false;
+    const plan = woundPlan(st, picks().chosen);
+    return !!(plan && plan.choose);
+}
 const AREA_ICON = ["armor", "flight", "fire", "move"];
+/** What a full wound area takes from the dragon. */
+const AREA_LOSS = ["", "it can no longer fly", "it can no longer breathe fire", "it can no longer move"];
 function renderMat(st) {
+    const incoming = st ? incomingWounds(st) : null;
+    const choosing = !!st && choosingArea(st);
     const mat = $("mat");
     mat.textContent = "";
+    mat.classList.toggle("choosing", choosing);
     const head = el("h3", {});
     head.append(icon("dragon"), "Dragon", el("span", { className: "big", title: "Wounds left" }, String(st ? WOUNDS - totalWounds(st) : WOUNDS)));
     mat.appendChild(head);
     AREAS.forEach((A, a) => {
         const w = st ? st.dragon.w[a] : 0;
-        const row = el("div", { className: "hud-row" + (w >= A.cap ? " lost" : ""), title: A.name + ": " + w + " of " + A.cap + " wounds" });
-        row.append(icon(AREA_ICON[a]), el("span", { className: "label" }, A.name), woundSlots(view.gid + ":a" + a, w, A.cap), el("span", { className: "count" }, w + "/" + A.cap));
+        const coming = incoming ? incoming.areas[a] : 0;
+        const pickable = choosing && a > 0 && w < A.cap;
+        const row = el(pickable ? "button" : "div", {
+            className: "hud-row" + (w >= A.cap ? " lost" : "") + (coming && w < A.cap && w + coming >= A.cap ? " losing" : "") + (pickable ? " pickable" : ""),
+            title: a === 0 ? "Armour: the first " + A.cap + " wounds land here" : A.name + ": " + w + " of " + A.cap + " wounds. When full, " + AREA_LOSS[a] + ".",
+        });
+        if (pickable) {
+            row.type = "button";
+            row.addEventListener("click", () => pickArea(a));
+        }
+        row.append(icon(AREA_ICON[a]), el("span", { className: "label" }, A.name), woundSlots(view.gid + ":a" + a, w, A.cap, coming), el("span", { className: "count" }, w + "/" + A.cap));
         mat.appendChild(row);
     });
-    if (st && st.dragon.netted) mat.appendChild(el("div", { className: "hud-row" }, "Netted"));
+    if (st && st.dragon.netted) {
+        const netted = el("div", { className: "hud-row netted", title: "Netted: the dragon can't move or fly until it breaks free" });
+        netted.append(icon("net"), el("span", { className: "label" }, "Netted"));
+        mat.appendChild(netted);
+    }
     const dw = $("dwarves");
     dw.textContent = "";
     const dhead = el("h3", {});
@@ -253,10 +298,14 @@ function renderMat(st) {
     dw.appendChild(dhead);
     DWARVES.forEach((info, i) => {
         const d = st ? st.dwarves[i] : { hp: info.hp, alive: true };
-        const row = el("div", { className: "hud-row" + (d.alive ? "" : " down"), title: info.name + ": " + d.hp + " of " + info.hp + " health" });
+        const coming = incoming ? incoming.dwarves[i] : 0;
+        const row = el("div", {
+            className: "hud-row" + (d.alive ? "" : " down") + (coming && coming >= d.hp ? " losing" : ""),
+            title: info.name + ": " + d.hp + " of " + info.hp + " health",
+        });
         const medal = el("span", { className: "medal" }, DWARF_LETTER[i]);
         medal.style.setProperty("--dwarf", DWARF_COLOUR[i]);
-        row.append(medal, el("span", { className: "label" }, info.name), woundSlots(view.gid + ":d" + i, info.hp - d.hp, info.hp), el("span", { className: "count", title: "Health left" }, d.hp + "/" + info.hp));
+        row.append(medal, el("span", { className: "label" }, info.name), woundSlots(view.gid + ":d" + i, info.hp - d.hp, info.hp, coming), el("span", { className: "count", title: "Health left" }, d.hp + "/" + info.hp));
         dw.appendChild(row);
     });
 }

@@ -8,6 +8,7 @@ import { boardPick, cardClick, clearSel, sendChosen, setOpt, tapHex } from "./ui
 import { picks, turnState } from "./ui/turn.js";
 import { $, storeGet, storeSet } from "./ui/dom.js";
 import { layoutHand } from "./ui/hand.js";
+import { showCost } from "./ui/panel.js";
 import { addMention, hostRequest } from "./ui/host.js";
 import { flash } from "./ui/hud.js";
 import { launch, parseLaunch } from "./ui/launch.js";
@@ -130,6 +131,8 @@ stage.addEventListener("pointerup", (e) => {
     if (moved < 8) boardPick(e.clientX, e.clientY);
 });
 $("deck").addEventListener("click", () => sendAct({ t: "draw" }));
+$("deck").addEventListener("pointerenter", () => showCost($("deck").classList.contains("ready")));
+$("deck").addEventListener("pointerleave", () => showCost(false));
 $("break-free").addEventListener("click", () => sendAct({ t: "breakfree" }));
 mountIcons(document);
 

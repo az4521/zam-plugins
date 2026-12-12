@@ -620,7 +620,17 @@ export function resolveHits(st, hits, blocked, alloc) {
         }
     });
 }
-export function startAttack(st, side, hits, alloc) {
+/** What hits would do, without changing `st`: the wounds each dragon area gains and the health each dwarf loses. */
+export function hitPreview(st, hits, blocked = [], alloc = []) {
+    const after = { dragon: { w: st.dragon.w.slice() }, dwarves: st.dwarves.map((d) => ({ ...d })), fx: [] };
+    resolveHits(after, hits, blocked, alloc);
+    return {
+        areas: after.dragon.w.map((w, a) => w - st.dragon.w[a]),
+        dwarves: after.dwarves.map((d, i) => st.dwarves[i].hp - d.hp),
+    };
+}
+/** `k` is the attack's kind (e.g. "fire"); `by` lists the dwarf behind each hit of a dwarf attack. */
+export function startAttack(st, side, hits, alloc, k, by = []) {
     const defender = 1 - side;
     const avail = st.hands[defender].filter((id) =>
         hasDefence(id, defender),
@@ -629,6 +639,8 @@ export function startAttack(st, side, hits, alloc) {
         st.pending = {
             attacker: side,
             defender,
+            k,
+            by,
             hits: hits.map((h) => ({ target: h.target, dmg: h.dmg })),
             alloc,
         };
@@ -676,10 +688,8 @@ export function doRespond(st, side, block) {
             return false;
         seen.add(i);
     }
-    const avail = st.hands[side].filter((id) => hasDefence(id, side));
-    if (block.length > avail.length) return false;
-    // spend the defence cards whose other option is worth least: plain defence cards first
-    const used = avail.slice().sort((a, b) => spareCost(a, side) - spareCost(b, side)).slice(0, block.length);
+    if (block.length > st.hands[side].filter((id) => hasDefence(id, side)).length) return false;
+    const used = blockCards(st.hands[side], side, block.length);
     st.hands[side] = st.hands[side].filter((id) => used.indexOf(id) === -1);
     st.pending = null;
     resolveHits(st, P.hits, block.slice(), P.alloc);
@@ -758,7 +768,7 @@ export function doPlay(st, side, act) {
             by: o.dwarves ? o.dwarves.slice() : [],
             targets: o.hits.map((h) => h.target),
         });
-        startAttack(st, side, o.hits, alloc);
+        startAttack(st, side, o.hits, alloc, o.k, o.dwarves ? o.dwarves.slice() : []);
     }
     return true;
 }
@@ -847,6 +857,13 @@ function spareCost(id, side) {
     let cost = 0;
     for (const o of CARDS[id].opts) if (o.k !== kind) cost = Math.max(cost, (SPARE_COST[o.k] || 1) * 10 + o.n);
     return cost;
+}
+/** The defence cards that blocking `n` hits spends: plain defence cards first, then those whose other option is worth least. */
+export function blockCards(hand, side, n) {
+    return hand
+        .filter((id) => hasDefence(id, side))
+        .sort((a, b) => spareCost(a, side) - spareCost(b, side))
+        .slice(0, n);
 }
 export function hasRealAction(st) {
     const side = st.turn;

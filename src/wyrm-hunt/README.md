@@ -13,6 +13,8 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `npm run build:wyrm-hunt -- --watch` | Rebuilds on every change to the scripts. Changes to `style.css` or `index.html` need a plain rebuild. |
 | `npm run build:widgets` | Updates `index.json` with the widget's hash and size. Run it before committing. |
 | `npm test` | Runs the repo's tests. |
+| `npm run anim:wyrm-hunt -- sheet <clip> [views]` | Renders a contact sheet of a dragon clip to `_artifacts/anim/` (views: `side`, `front`, `head`, `top`; `FRAMES=n SIZE=px` set the grid). |
+| `npm run anim:wyrm-hunt -- check <clip>` | Lists the clip's faults, worst first: clipping, sinking below the base, sliding feet and jerky joints. |
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
@@ -29,8 +31,9 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | `index.html` | The page: launch screen, game HUD and rules. |
 | `style.css` | All styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
 | `game.js` | Entry point: wires the buttons, room sync and start-up. |
-| `ui/` | The widget's screens, one module per part: `state.js` (shared state), `room.js` (room events), `lobby.js`, `hud.js`, `hand.js` and `wheel.js` (the hand, and the phone's card wheel), `panel.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `moves.js`, `practice.js`, `ending.js`, `board-view.js`, `invite.js` and smaller helpers. |
+| `ui/` | The widget's screens, one module per part: `state.js` (shared state), `room.js` (room events), `lobby.js`, `hud.js`, `hand.js` and `wheel.js` (the hand, and the phone's card wheel), `panel.js` (the controls above the hand, such as the hit tokens of an incoming attack), `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `moves.js`, `practice.js`, `ending.js`, `board-view.js`, `invite.js` and smaller helpers. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
+| `anim/` | The dragon's animations: `rig.js` (posing moves: body, neck reach, leg and wing-leg IK, wings, tail), `dragon-clips.js` (the clips as pose functions over time), `bake.js` (turns them into three.js clips when the board loads), and the harness that renders and checks them (`harness.js`, `check.js`, `run.mjs`). |
 | `ai.js` | The computer player for practice games, at three strengths. |
 | `board3d.js` | The 3D board: scene, camera, update and play. Its parts live in `board/`: `geometry.js`, `models.js`, `dragon.js`, `dwarves.js`, `effects.js`, `fire.js` and `card-art.js` (the card pictures). |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |

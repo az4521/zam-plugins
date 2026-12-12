@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Wyrm Hunt sound bitrates</title>
+        <style>
+            :root {
+                --bg: #100f0f;
+                --bg2: #1c1b1a;
+                --ui: #282726;
+                --ui2: #343331;
+                --ui3: #403e3c;
+                --tx: #cecdc3;
+                --tx2: #878580;
+                --cyan: #3aa99f;
+                --purple: #8b7ec8;
+                --red: #d14d41;
+                --green: #879a39;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--tx);
+                font: 15px/1.4 system-ui, sans-serif;
+            }
+            header {
+                display: flex;
+                align-items: baseline;
+                gap: 16px;
+                padding: 10px 16px;
+                background: var(--bg2);
+                border-bottom: 1px solid var(--ui2);
+            }
+            header h1 {
+                margin: 0;
+                font-size: 17px;
+                color: var(--cyan);
+            }
+            header span {
+                color: var(--tx2);
+            }
+            main {
+                padding: 12px 16px 120px;
+                overflow-x: auto;
+            }
+            table {
+                border-collapse: separate;
+                border-spacing: 4px;
+            }
+            th {
+                font-weight: 600;
+                color: var(--tx2);
+                text-align: center;
+                padding: 4px 6px;
+            }
+            th.name,
+            td.name {
+                text-align: left;
+            }
+            td.name {
+                padding-right: 12px;
+                white-space: nowrap;
+            }
+            td.name small {
+                display: block;
+                color: var(--tx2);
+                font-size: 13px;
+            }
+            .cell {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                min-width: 86px;
+                padding: 6px 4px;
+                border: 2px solid var(--ui2);
+                border-radius: 7px;
+                background: var(--bg2);
+                cursor: pointer;
+            }
+            .cell:hover {
+                border-color: var(--ui3);
+            }
+            .cell.chosen {
+                border-color: var(--cyan);
+                background: #1a2b29;
+            }
+            .cell.original {
+                cursor: default;
+                border-style: dashed;
+            }
+            .size {
+                font-variant-numeric: tabular-nums;
+            }
+            .delta {
+                font-size: 13px;
+                font-variant-numeric: tabular-nums;
+                color: var(--tx2);
+            }
+            .delta.saves {
+                color: var(--green);
+            }
+            .delta.costs {
+                color: var(--red);
+            }
+            .play {
+                display: grid;
+                place-items: center;
+                width: 34px;
+                height: 28px;
+                border: 1px solid var(--ui3);
+                border-radius: 6px;
+                background: var(--ui);
+                color: var(--tx);
+                cursor: pointer;
+            }
+            .play:hover {
+                border-color: var(--purple);
+            }
+            .play.playing {
+                background: var(--purple);
+                border-color: var(--purple);
+                color: var(--bg);
+            }
+            .play svg {
+                width: 14px;
+                height: 14px;
+            }
+            footer {
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                padding: 10px 16px;
+                background: var(--bg2);
+                border-top: 1px solid var(--ui2);
+            }
+            footer .totals {
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+            footer textarea {
+                flex: 1;
+                height: 52px;
+                resize: none;
+                background: var(--bg);
+                color: var(--tx);
+                border: 1px solid var(--ui2);
+                border-radius: 6px;
+                font: 13px/1.3 ui-monospace, monospace;
+                padding: 6px;
+            }
+            footer button {
+                padding: 8px 14px;
+                border: 0;
+                border-radius: 6px;
+                background: var(--cyan);
+                color: var(--bg);
+                font: 600 15px system-ui, sans-serif;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <h1>Wyrm Hunt sound bitrates</h1>
+            <span>Click a cell to choose it. Sizes are the encoded file; in the widget each costs about 14% more.</span>
+        </header>
+        <main><table id="grid"></table></main>
+        <footer>
+            <div class="totals" id="totals"></div>
+            <textarea id="choices" readonly></textarea>
+            <button id="copy" type="button">Copy choices</button>
+        </footer>
+        <script>
+            const DATA = /*DATA*/;
+            const PLAY = '<svg viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5v11l9-5.5z"/></svg>';
+            const STOP = '<svg viewBox="0 0 16 16"><rect fill="currentColor" x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>';
+            const chosen = Object.fromEntries(DATA.rows.map((row) => [row.name, row.chosen]));
+            const audio = new Audio();
+            let playingButton = null;
+
+            const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
+
+            function stop() {
+                audio.pause();
+                if (playingButton) {
+                    playingButton.classList.remove("playing");
+                    playingButton.innerHTML = PLAY;
+                }
+                playingButton = null;
+            }
+            audio.addEventListener("ended", stop);
+
+            function playButton(src) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "play";
+                button.innerHTML = PLAY;
+                button.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    const wasPlaying = playingButton === button;
+                    stop();
+                    if (wasPlaying) return;
+                    audio.src = src;
+                    audio.currentTime = 0;
+                    audio.play();
+                    playingButton = button;
+                    button.classList.add("playing");
+                    button.innerHTML = STOP;
+                });
+                return button;
+            }
+
+            function render() {
+                const grid = document.getElementById("grid");
+                grid.innerHTML = "";
+                const head = grid.insertRow();
+                head.innerHTML = `<th class="name">Sound</th><th>Original</th>` + DATA.levels.map((kbps) => `<th>${DATA.codec} ${kbps}</th>`).join("");
+
+                for (const row of DATA.rows) {
+                    const tr = grid.insertRow();
+                    tr.insertCell().outerHTML = `<td class="name">${row.name}<small>now ${row.current}, ${kb(row.currentSize)}</small></td>`;
+
+                    const original = document.createElement("div");
+                    original.className = "cell original";
+                    original.innerHTML = `<span class="size">WAV</span><span class="delta">reference</span>`;
+                    original.append(playButton(`${row.name}-original.wav`));
+                    tr.insertCell().append(original);
+
+                    for (const kbps of DATA.levels) {
+                        const size = row.sizes[kbps];
+                        const delta = size - row.currentSize;
+                        const cell = document.createElement("div");
+                        cell.className = "cell" + (chosen[row.name] === kbps ? " chosen" : "");
+                        const deltaClass = delta < 0 ? "saves" : delta > 0 ? "costs" : "";
+                        const deltaText = delta === 0 ? "±0" : `${delta < 0 ? "−" : "+"}${kb(Math.abs(delta))}`;
+                        cell.innerHTML = `<span class="size">${kb(size)}</span><span class="delta ${deltaClass}">${deltaText}</span>`;
+                        cell.append(playButton(row.files[kbps]));
+                        cell.addEventListener("click", () => {
+                            chosen[row.name] = kbps;
+                            render();
+                        });
+                        tr.insertCell().append(cell);
+                    }
+                }
+
+                const now = DATA.rows.reduce((sum, row) => sum + row.currentSize, 0);
+                const picked = DATA.rows.reduce((sum, row) => sum + (chosen[row.name] ? row.sizes[chosen[row.name]] : row.currentSize), 0);
+                document.getElementById("totals").innerHTML = `Chosen: <b>${kb(picked)}</b><br>Now: ${kb(now)} · saves <b>${kb(now - picked)}</b>`;
+                const picks = Object.entries(chosen).filter(([, kbps]) => kbps);
+                document.getElementById("choices").value = JSON.stringify(Object.fromEntries(picks.map(([name, kbps]) => [name, { codec: DATA.codec, kbps }])));
+            }
+
+            document.getElementById("copy").addEventListener("click", async () => {
+                const text = document.getElementById("choices");
+                try {
+                    await navigator.clipboard.writeText(text.value);
+                } catch {
+                    text.select();
+                    document.execCommand("copy");
+                }
+                document.getElementById("copy").textContent = "Copied";
+                setTimeout(() => (document.getElementById("copy").textContent = "Copy choices"), 1200);
+            });
+
+            render();
+        </script>
+    </body>
+</html>

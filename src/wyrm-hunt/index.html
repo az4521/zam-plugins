@@ -96,7 +96,7 @@
                 <button class="btn icon-btn" id="back" type="button" title="Back to the games" data-icon="back"></button>
                 <div class="players" id="players"></div>
                 <div class="top-tools">
-                    <button class="btn rules-open" id="rules-btn" type="button" data-icon="rules">Rules</button>
+                    <button class="btn icon-btn" id="rules-btn" type="button" title="Rules" aria-label="Rules" data-icon="rules"></button>
                     <button class="btn icon-btn music-toggle" data-music-toggle type="button" aria-label="Music"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/><path class="slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
                     <button class="btn icon-btn" data-sfx-toggle type="button"></button>
                     <button class="btn icon-btn" id="resign" type="button" title="Resign" data-icon="resign"></button>
@@ -107,11 +107,10 @@
                 <div class="status" id="status"></div>
                 <div class="hint" id="hint"></div>
             </div>
-            <div class="hunt-timer" id="hunt-timer">
+            <div class="hunt-timer" id="hunt-timer" title="Dwarf cards left in deck and hand. When they run out, the dragon wins.">
                 <span class="timer-label" data-icon="wait">Dwarf cards</span>
-                <span class="timer-bar"><span class="timer-fill" id="timer-fill"></span><span class="timer-goal">Dwarf cards left; at zero the dragon wins</span><span class="timer-sparks" id="timer-sparks"></span></span>
+                <span class="timer-bar"><span class="timer-fill" id="timer-fill"></span><span class="timer-end" data-icon="dragon"></span><span class="timer-sparks" id="timer-sparks"></span></span>
                 <span class="timer-count" id="timer-count"></span>
-                <span class="timer-note">When the dwarves have spent every card, the dragon wins.</span>
             </div>
             <div class="mats">
                 <aside class="hud frame" id="mat" aria-label="Dragon wounds"></aside>
@@ -121,7 +120,7 @@
             <div class="orbs" id="orbs" aria-label="Actions left this turn"></div>
             <div class="tray" id="tray">
                 <button class="btn primary break-free" id="break-free" type="button" title="Uses your whole turn" hidden><span class="cost"></span><span class="cost"></span><span data-icon="breakfree">Break free</span></button>
-                <div class="panel frame" id="panel" hidden></div>
+                <div class="panel" id="panel" hidden></div>
                 <div class="after" id="after" hidden>
                     <button class="btn" id="cancel-plan" type="button" hidden>Cancel</button>
                     <button class="btn primary" id="play" type="button" hidden>Play</button>

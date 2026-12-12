@@ -458,13 +458,6 @@ select {
     outline: 2px solid var(--gold);
     outline-offset: -2px;
 }
-/* how many cards are picked to throw away, of how many the hand limit asks for */
-.discard-count {
-    margin: 0;
-    font: 700 30px/1 Georgia, serif;
-    color: var(--bone);
-    text-shadow: 0 2px 4px #000;
-}
 .lobby-lists {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -882,10 +875,9 @@ select {
 }
 .panel {
     width: 100%;
-    padding: 10px 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     align-items: center;
     text-align: center;
 }
@@ -1053,16 +1045,42 @@ select {
         border-color 0.18s,
         filter 0.2s;
 }
-.card .badge {
+/* the hovered card rises; this strip keeps the spot it rose from part of the card, so a pointer
+   near its bottom edge does not drop it back down and hover it again */
+.hand.arc .card:hover::before {
+    content: "";
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(var(--card-w) * 0.2);
+}
+/* a free card: an action orb struck through */
+.card .badge.free {
+    position: absolute;
+    top: 5px;
+    right: 5px;
     z-index: 1;
-    padding: 1px 5px;
-    border-radius: 3px;
-    background: rgba(18, 13, 10, 0.85);
-    color: var(--parchment);
-    font-size: 11px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid #8a7a68;
+    background: radial-gradient(circle at 35% 30%, #fff6d6, #f5b245 40%, #a3430e 100%);
+    filter: grayscale(0.5) brightness(0.8);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.card .badge.free::after {
+    content: "";
+    position: absolute;
+    left: -3px;
+    right: -3px;
+    top: 50%;
+    height: 3px;
+    margin-top: -1.5px;
+    border-radius: 2px;
+    background: #1d1611;
+    box-shadow: 0 0 0 1px var(--parchment);
+    transform: rotate(-40deg);
 }
 .card .num {
     position: absolute;
@@ -1260,39 +1278,35 @@ select {
     gap: 10px;
     pointer-events: auto;
 }
-.hunt-timer {
-    flex-wrap: wrap;
-    row-gap: 2px;
-}
-.timer-note {
-    width: 100%;
-    text-align: center;
-    font-size: 13px;
-    color: var(--muted);
-    text-shadow: 0 1px 3px #000;
-}
-.hunt-timer.low .timer-note {
-    color: #ffb27a;
-}
 .hunt-timer[hidden] {
     display: none;
 }
-/* on a phone the note under the bar moves into it, in a few words */
-.timer-goal {
-    display: none;
+/* the dragon waits at the empty end of the bar: when the cards run out, it wins */
+.timer-end {
     position: absolute;
-    inset: 0;
+    left: -14px;
+    top: 50%;
     z-index: 1;
-    font: 400 11px/14px "Almendra", serif;
-    text-align: center;
-    color: #fff4dc;
-    /* a dark outline keeps it readable over the gold fill and the dark empty bar alike */
-    text-shadow:
-        0 0 2px #000,
-        0 0 2px #000,
-        0 0 3px #000,
-        0 1px 2px #000;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-top: -14px;
+    border: 2px solid #7a3a2a;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #5a1a12, #1a0906);
+    color: #ff8a5a;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
     pointer-events: none;
+}
+.timer-end .icon {
+    width: 18px;
+    height: 18px;
+}
+.hunt-timer.low .timer-end {
+    border-color: var(--ember);
+    box-shadow: 0 0 14px var(--ember-glow);
+    animation: timer-pulse 1.1s ease-in-out infinite;
 }
 .timer-label {
     display: flex;
@@ -1311,6 +1325,7 @@ select {
 .timer-bar {
     position: relative;
     flex: 1;
+    margin-left: 12px;
     height: 18px;
     border: 2px solid #6d5d4c;
     border-radius: 9px;
@@ -1415,8 +1430,15 @@ select {
         justify-content: center;
         font-size: 0;
     }
-    .timer-note {
-        font-size: 11px;
+    .timer-end {
+        left: -11px;
+        width: 22px;
+        height: 22px;
+        margin-top: -11px;
+    }
+    .timer-end .icon {
+        width: 14px;
+        height: 14px;
     }
     .hud-row {
         height: 22px;
@@ -1605,53 +1627,6 @@ select {
     opacity: 0.6;
 }
 
-.area-choice {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-}
-/* where a dragon wound goes past its armour: one round button per area */
-.area-pick {
-    display: flex;
-    justify-content: center;
-    gap: 14px;
-}
-.area-pick button {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    padding: 0;
-    border: 2px solid var(--iron-light);
-    border-radius: 50%;
-    background: radial-gradient(circle at 40% 30%, #4a3626, #1a120c);
-    color: var(--parchment);
-    cursor: pointer;
-    transition:
-        border-color 0.15s,
-        box-shadow 0.15s,
-        transform 0.15s;
-}
-.area-pick button .icon {
-    width: 30px;
-    height: 30px;
-}
-.area-pick button:hover:not(:disabled) {
-    transform: translateY(-2px);
-    border-color: var(--bone);
-}
-.area-pick button[aria-pressed="true"] {
-    border-color: var(--gold);
-    color: var(--bone);
-    box-shadow: 0 0 14px rgba(226, 180, 82, 0.55);
-}
-.area-pick button:disabled {
-    opacity: 0.35;
-    filter: grayscale(1);
-    cursor: default;
-}
-
 /* ---- Ending: grey picture, result in the middle ----------------------------------------- */
 #game canvas {
     transition: filter 2.6s ease-in;
@@ -1821,17 +1796,12 @@ select {
         flex-wrap: wrap;
         row-gap: 6px;
     }
-    /* the buttons share one row: back and Rules (named) on the left, the toggles on the right */
+    /* the buttons share one row: back on the left, the tools on the right */
     .topbar .top-tools {
         display: contents;
     }
-    #rules-btn {
-        height: 40px;
-        width: auto;
+    #back {
         margin-right: auto;
-        padding: 0 14px 0 10px;
-        gap: 8px;
-        font-size: 16px;
     }
     .players {
         order: 3;
@@ -1877,12 +1847,6 @@ select {
     }
     .timer-label {
         font-size: 0;
-    }
-    .timer-note {
-        display: none;
-    }
-    .timer-goal {
-        display: block;
     }
     .mats {
         position: absolute;
@@ -1942,15 +1906,6 @@ select {
     }
     .lobby-buttons [data-sfx-toggle] {
         grid-area: sound;
-    }
-}
-/* a very narrow phone: Rules shows only its icon, centred */
-@media (max-width: 340px) {
-    #rules-btn {
-        width: 40px;
-        padding: 0;
-        gap: 0;
-        font-size: 0;
     }
 }
 /* a narrow phone: the buttons on the left share the width, so the strength choice fits */
@@ -2091,9 +2046,313 @@ select {
     align-items: center;
     gap: 6px;
 }
-.panel.bare {
+
+/* ---- Contextual cues ---------------------------------------------------------------- */
+
+/* an incoming attack: one round token per hit, above the hand */
+.hits {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    padding-top: 22px;
+}
+.hit-token {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 76px;
+    height: 76px;
     padding: 0;
-    border: none;
+    border: 2px solid #b3121c;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #4a2018, #160806);
+    color: var(--bone);
+    box-shadow:
+        0 0 18px rgba(200, 30, 40, 0.55),
+        0 6px 14px rgba(0, 0, 0, 0.6);
+    cursor: pointer;
+    animation:
+        opt-pop-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.25) both,
+        hit-throb 1.4s 0.3s ease-in-out infinite;
+    transition:
+        transform 0.16s ease-out,
+        border-color 0.2s;
+}
+.hit-token:nth-child(2) {
+    animation-delay: 0.06s, 0.5s;
+}
+.hit-token:nth-child(3) {
+    animation-delay: 0.12s, 0.7s;
+}
+.hit-token:hover:not(:disabled) {
+    transform: scale(1.1);
+}
+.hit-token:disabled {
+    cursor: default;
+}
+.hits.theirs .hit-token {
+    width: 60px;
+    height: 60px;
+}
+.hit-name {
+    position: absolute;
+    bottom: calc(100% + 3px);
+    white-space: nowrap;
+    font: 700 14px "Almendra", serif;
+    text-shadow: 0 1px 2px #000;
+}
+/* the figure that is hit: the dragon's head or the dwarf's coloured letter */
+.hit-face.icon {
+    width: 40px;
+    height: 40px;
+    color: #ff8a5a;
+}
+.hit-face.medal {
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
+}
+.hits.theirs .hit-face {
+    transform: scale(0.8);
+}
+/* what strikes: the attack's icon, with the striking dwarf's letter */
+.hit-by {
+    position: absolute;
+    top: -6px;
+    left: -8px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid #c9a86a;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #4a3626, #1a120c);
+    color: var(--parchment);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.hit-by .icon {
+    width: 18px;
+    height: 18px;
+}
+.hit-by b {
+    position: absolute;
+    right: -5px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--dwarf);
+    color: #fff;
+    font: 700 9px "Almendra", serif;
+}
+/* the damage, on a blood token */
+.hit-dmg {
+    position: absolute;
+    right: -8px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    min-width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #e8434a, #8e0f16 70%);
+    color: #fff;
+    font: 700 15px Georgia, serif;
+    box-shadow:
+        inset 0 -2px 3px rgba(0, 0, 0, 0.45),
+        0 2px 4px rgba(0, 0, 0, 0.7);
+    transition:
+        filter 0.2s,
+        opacity 0.2s;
+}
+/* a blocked hit: the defence card's sign stamped over it, the damage drained */
+.hit-token.blocked {
+    border-color: #9fd0ff;
+    background: radial-gradient(circle at 40% 30%, #1e3a52, #0a1520);
+    box-shadow:
+        0 0 20px rgba(127, 200, 255, 0.6),
+        0 6px 14px rgba(0, 0, 0, 0.6);
+    animation: none;
+}
+.hit-token.blocked .hit-face {
+    opacity: 0.35;
+}
+.hit-token.blocked .hit-dmg {
+    filter: grayscale(1);
+    opacity: 0.55;
+    text-decoration: line-through;
+}
+.hit-token .stamp {
+    position: absolute;
+    inset: 12px;
+    display: grid;
+    place-items: center;
+    color: #cfe8ff;
+    filter: drop-shadow(0 2px 3px #000);
+    animation: stamp-down 0.3s cubic-bezier(0.3, 0.7, 0.3, 1.2) both;
+    pointer-events: none;
+}
+.hit-token .stamp .icon {
+    width: 100%;
+    height: 100%;
+}
+@keyframes hit-throb {
+    50% {
+        box-shadow:
+            0 0 30px rgba(230, 40, 50, 0.85),
+            0 6px 14px rgba(0, 0, 0, 0.6);
+    }
+}
+@keyframes stamp-down {
+    from {
+        transform: scale(1.8);
+        opacity: 0;
+    }
+}
+.answer .icon {
+    width: 20px;
+    height: 20px;
+}
+
+/* the defence cards a block would spend rise from the hand with the defence's sign */
+.card.spend {
+    border-color: #9fd0ff;
+    box-shadow:
+        0 0 26px 3px rgba(127, 200, 255, 0.6),
+        0 6px 16px rgba(0, 0, 0, 0.6);
+}
+/* a card picked to throw away: a red cross over the picture */
+.card.discard .art::before {
+    content: "";
+    position: absolute;
+    inset: 18%;
+    z-index: 1;
+    background: var(--blood);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 2.4 2.4 1 5 3.6 7.6 1 9 2.4 6.4 5 9 7.6 7.6 9 5 6.4 2.4 9 1 7.6 3.6 5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 2.4 2.4 1 5 3.6 7.6 1 9 2.4 6.4 5 9 7.6 7.6 9 5 6.4 2.4 9 1 7.6 3.6 5Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    filter: drop-shadow(0 2px 3px #000);
+    animation: stamp-down 0.25s ease-out both;
+}
+
+/* why an option is lost: a small net or blood mark on its medallion */
+.opt-medal .why {
+    position: absolute;
+    left: -5px;
+    bottom: -5px;
+    width: 14px;
+    height: 14px;
+    padding: 1px;
+    border-radius: 50%;
+    background: #1a120c;
+    color: #ff6a5a;
+    filter: none;
+}
+.opt-medal.lost:has(.why) {
+    opacity: 0.8;
+}
+
+/* the action a hovered card or the deck would spend flickers */
+.orbs.spend .orb.next {
+    animation: orb-spend 0.7s ease-in-out infinite;
+}
+.orbs.spend .orb.next::after {
+    animation: none;
+}
+@keyframes orb-spend {
+    50% {
+        filter: brightness(0.45) saturate(0.6);
+        transform: scale(0.85);
+    }
+}
+/* the deck promises two cards */
+.deck .gain {
+    position: absolute;
+    top: -14px;
+    right: -8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--gold);
+    color: #2a1d10;
+    font: 700 15px Georgia, serif;
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+        opacity 0.15s,
+        transform 0.15s;
+    pointer-events: none;
+}
+.deck.ready:hover .gain {
+    opacity: 1;
+    transform: none;
+}
+
+/* wounds an attack would deal: see-through tokens that pulse in their slots */
+.token.ghost {
+    opacity: 0.55;
+    animation: ghost-pulse 1s ease-in-out infinite;
+}
+@keyframes ghost-pulse {
+    50% {
+        opacity: 0.2;
+        transform: scale(0.8);
+    }
+}
+/* a row the attack would fill: the dragon loses that power, or the dwarf falls */
+.hud-row.losing > .icon,
+.hud-row.losing .label,
+.hud-row.losing .medal {
+    color: #ff6a5a;
+    animation: timer-pulse 1s ease-in-out infinite;
+}
+.hud-row.losing .label {
+    text-decoration: line-through dashed;
+}
+/* choosing where a wound goes: the rows with room glow and take a tap */
+button.hud-row {
+    width: calc(100% + 12px);
+    margin: 0 -6px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 4px;
     background: none;
-    box-shadow: none;
+    text-align: left;
+    cursor: pointer;
+}
+.hud-row.pickable {
+    border-color: rgba(226, 180, 82, 0.55);
+    background: rgba(226, 180, 82, 0.08);
+    box-shadow: 0 0 10px rgba(226, 180, 82, 0.25);
+}
+.hud-row.pickable:hover {
+    background: rgba(226, 180, 82, 0.2);
+}
+#mat.choosing {
+    border-color: var(--gold);
+    box-shadow:
+        0 0 18px rgba(226, 180, 82, 0.45),
+        0 6px 24px rgba(0, 0, 0, 0.55);
+}
+.hud-row.netted {
+    color: #ff8a5a;
+}
+.hud-row.netted > .icon {
+    color: #ff8a5a;
+}
+
+/* incoming damage over a figure on the board: red, or blue once a block is picked */
+.board3d-label .threat {
+    margin-left: 3px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #b3121c;
+    color: #fff;
+    font: 700 12px/16px Georgia, serif;
+    animation: timer-pulse 0.9s ease-in-out infinite;
+}
+.board3d-label .threat.blocked {
+    background: #2a5a80;
+    text-decoration: line-through;
+    animation: none;
 }

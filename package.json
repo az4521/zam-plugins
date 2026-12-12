@@ -12,18 +12,24 @@
     "test": "vitest run",
     "format": "prettier --write src scripts",
     "sync-api": "node scripts/sync-zam-api.mjs",
-    "build:wyrm-hunt": "node src/wyrm-hunt/build.mjs"
+    "build:wyrm-hunt": "node src/wyrm-hunt/build.mjs",
+    "anim:wyrm-hunt": "node src/wyrm-hunt/anim/run.mjs",
+    "sounds:wyrm-hunt": "node src/wyrm-hunt/sounds/encode.mjs"
   },
   "devDependencies": {
     "@fontsource/almendra": "5.3.1",
     "@fontsource/almendra-sc": "5.3.1",
+    "@gfx/zopfli": "1.0.15",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",
     "@huggingface/transformers": "4.3.2",
+    "@swc/core": "1.16.30",
+    "@vitest/coverage-v8": "4.1.11",
     "@webgpu/types": "0.1.74",
     "adm-zip": "0.6.1",
     "esbuild": "0.25.12",
+    "lightningcss": "1.33.0",
     "meshoptimizer": "1.3.0",
     "onnxruntime-common": "1.30.0",
     "onnxruntime-node": "1.30.0",
@@ -31,10 +37,14 @@
     "postprocessing": "6.39.6",
     "prettier": "3.9.9",
     "robot3": "1.4.0",
+    "svgo": "4.1.0",
     "three": "0.187.0",
     "three-mesh-bvh": "0.10.1",
     "typescript": "5.9.3",
     "vite": "6.4.3",
     "vitest": "4.1.11"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
   }
 }
