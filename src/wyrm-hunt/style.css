@@ -1113,10 +1113,12 @@ body:has(.game.ended) #stage canvas.board3d {
 /* ==== Game: ledgers ================================================================================ */
 
 .ledgers {
+    --edge: 12px;
+    --top: 62px;
     position: absolute;
-    left: 12px;
-    right: 12px;
-    top: 62px;
+    left: var(--edge);
+    right: var(--edge);
+    top: var(--top);
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -1261,12 +1263,67 @@ body:has(.game.ended) #stage canvas.board3d {
 .lrow.down .name {
     text-decoration: line-through 2px var(--crimson);
 }
-/* choosing where a wound goes: rows with room light up and take a tap. Only colours change */
+/* Bring the same sheet out over the board. Its flex slot stays put, so the dwarves don't
+   move. Keep it above the hand until it has glided all the way back. */
+.game {
+    --wound-zoom: 1.55;
+    --wound-space: 112px; /* half the taller, netted sheet, before scaling */
+}
+.ledger.dragon {
+    z-index: 0;
+    transition:
+        transform 0.25s var(--ease-paper),
+        z-index 0s 0.25s;
+}
+.ledger.dragon.choosing {
+    z-index: 6;
+    transform: translate(calc(50vw - var(--edge) - 50%), calc(50vh - var(--top) - 50%)) scale(var(--wound-zoom));
+    transition: transform 0.4s var(--ease-glide);
+}
+.ledgers::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: rgba(18, 12, 8, 0.52);
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+.ledgers:has(.dragon.choosing)::before {
+    pointer-events: auto;
+    opacity: 1;
+}
+/* Use the existing prompt and Play/Cancel actions, one on either side of the sheet. */
+#app .game:has(.dragon.choosing) .tray {
+    --offset: min(var(--wound-space) * var(--wound-zoom) + 12px, 50vh - 48px);
+    inset: 50% 0 auto;
+    translate: none;
+    pointer-events: none;
+    z-index: 6;
+}
+.game:has(.dragon.choosing) .tray .prompt,
+.game:has(.dragon.choosing) .tray .buttons {
+    position: absolute;
+    animation: wound-in 0.2s var(--ease-paper);
+}
+.game:has(.dragon.choosing) .tray .prompt {
+    bottom: var(--offset);
+    font-size: 18px;
+}
+.game:has(.dragon.choosing) .tray .buttons {
+    top: var(--offset);
+}
+@keyframes wound-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Only the ink changes when a wound moves. Keep a steady outline under the initial flash. */
 button.lrow {
     cursor: default;
-    transition:
-        background 0.15s,
-        box-shadow 0.15s;
+    transition: background-color 0.15s;
 }
 button.lrow:disabled {
     color: var(--ink);
@@ -1277,8 +1334,41 @@ button.lrow.pick {
     background: rgba(214, 166, 70, 0.2);
     box-shadow: inset 0 0 0 1.5px rgba(140, 100, 32, 0.6);
 }
-button.lrow.pick:hover {
-    background: rgba(214, 166, 70, 0.4);
+@media (hover: hover) and (pointer: fine) {
+    button.lrow.pick:hover {
+        background: rgba(214, 166, 70, 0.4);
+    }
+}
+button.lrow.pick[aria-pressed="true"] {
+    position: relative;
+    background: rgba(158, 42, 30, 0.12);
+    box-shadow: inset 0 0 0 2px var(--crimson);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .preselected .lrow[aria-pressed="true"]::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        box-shadow: inset 0 0 0 3px var(--gilt-hi), 0 0 0 1px var(--crimson);
+        pointer-events: none;
+        opacity: 0;
+        animation: wound-flash 0.5s ease-in-out 0.3s 2;
+    }
+}
+@keyframes wound-flash {
+    50% {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ledger.dragon,
+    .ledger.dragon.choosing {
+        transition: none;
+    }
+    .dragon.choosing .slot.ghost {
+        animation: none;
+    }
 }
 .lrow.netted {
     color: var(--woad-deep);
@@ -2409,10 +2499,27 @@ button.lrow.pick:hover {
     }
     /* the ledgers share a row under the timer, one row per area or dwarf */
     .ledgers {
-        left: 8px;
-        right: 8px;
-        top: 88px;
+        --edge: 8px;
+        --top: 88px;
         gap: 6px;
+    }
+    .game {
+        --wound-zoom: 2;
+        --wound-space: 52px;
+    }
+    /* In the two-column ledger give the selectable areas their names back in place of
+       the icons. Leave room for the drops even on a narrow phone. */
+    .dragon.choosing .lrow.pick {
+        grid-template-columns: 1fr auto;
+        gap: 2px;
+        padding: 0 4px;
+    }
+    .dragon.choosing .pick > .icon {
+        display: none;
+    }
+    .dragon.choosing .pick .name {
+        display: block;
+        font-size: 10px;
     }
     /* each ledger lays its rows out in two columns, so it is half as tall */
     .ledger {
@@ -2474,9 +2581,6 @@ button.lrow.pick:hover {
     .lrow .slots {
         gap: 3px;
         padding-top: 2px;
-    }
-    .game .log {
-        display: none;
     }
     /* a little larger than the orbs in the cards' corners */
     .game .actions {
@@ -2565,6 +2669,37 @@ button.lrow.pick:hover {
     .card .opt .val,
     .card .text.single .opt .val {
         font-size: 15px;
+    }
+}
+
+/* The move log would print over the dragon's sheet on a short board. */
+@media (max-width: 640px), (max-height: 560px) {
+    .game .log {
+        display: none;
+    }
+}
+
+/* Make room for the row names without pushing the dwarves sideways on narrow phones. */
+@media (max-width: 360px) {
+    .lrow .slots {
+        gap: 2px;
+    }
+    .lrow .slot {
+        width: 7px;
+        height: 7px;
+    }
+}
+
+/* Leave the confirmation buttons on screen in a short window or landscape phone. */
+@media (min-width: 641px) and (max-height: 480px) {
+    .game {
+        --wound-zoom: 1.15;
+    }
+}
+
+@media (min-width: 641px) and (max-height: 360px) {
+    .game {
+        --wound-zoom: 1.02;
     }
 }
 

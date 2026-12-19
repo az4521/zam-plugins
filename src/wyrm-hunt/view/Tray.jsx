@@ -113,7 +113,7 @@ export function Tray() {
                         </button>
                         <Show when={model().state === "confirm"}>
                             <button type="button" class="btn primary" onClick={sendChosen}>
-                                Play
+                                {model().sel.rallyOpen ? "Place wound" : "Play"}
                             </button>
                         </Show>
                     </div>

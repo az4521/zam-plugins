@@ -48,12 +48,21 @@ function hierarchy(bones) {
     };
 }
 
-const segPoint = new THREE.Vector3();
+// scratch vectors, reused on every call so checking a clip allocates nothing per vertex
+const segment = new THREE.Vector3();
+const fromStart = new THREE.Vector3();
+
+/** The distance from point `p` to the segment from `a` to `b`. */
 function segmentDistance(p, a, b) {
-    const ab = segPoint.subVectors(b, a);
-    const len = ab.lengthSq();
-    const t = len ? THREE.MathUtils.clamp(new THREE.Vector3().subVectors(p, a).dot(ab) / len, 0, 1) : 0;
-    return p.distanceTo(new THREE.Vector3().copy(a).addScaledVector(ab, t));
+    segment.subVectors(b, a);
+    fromStart.subVectors(p, a);
+
+    // how far along the segment the closest point lies, from 0 (at a) to 1 (at b)
+    const lengthSq = segment.lengthSq();
+    const along = lengthSq ? THREE.MathUtils.clamp(fromStart.dot(segment) / lengthSq, 0, 1) : 0;
+
+    // what is left of fromStart after removing the part along the segment
+    return fromStart.addScaledVector(segment, -along).length();
 }
 
 /** Every skinned vertex of the dragon, with the bone that moves it most. */
@@ -66,15 +75,18 @@ function vertices(dragon) {
         for (let i = 0; i < si.count; i++) {
             let best = 0;
             for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, best)) best = k;
-            out.push({ mesh, i, bone: mesh.skeleton.bones[si.getComponent(i, best)] });
+            out.push({ mesh, i, bone: mesh.skeleton.bones[si.getComponent(i, best)], point: new THREE.Vector3() });
         }
     });
     return out;
 }
 
-function vertexWorld(v, out) {
-    v.mesh.getVertexPosition(v.i, out);
-    return out.applyMatrix4(v.mesh.matrixWorld);
+/** Moves each vertex's `point` to where the current pose puts it, in world space. */
+function updateVertices(verts) {
+    for (const vertex of verts) {
+        vertex.mesh.getVertexPosition(vertex.i, vertex.point);
+        vertex.point.applyMatrix4(vertex.mesh.matrixWorld);
+    }
 }
 
 /** The first child bone, which a bone's capsule reaches to. */
@@ -88,12 +100,11 @@ export function checkClip(dragon, mixer, clip) {
     const bones = Object.values(dragon.bones);
     const hops = hierarchy(bones);
     const verts = vertices(dragon);
-    const p = new THREE.Vector3();
-    const q = new THREE.Vector3();
 
     // the rest pose: capsules, the lowest point and the contacts the model has anyway
     mixer.stopAllAction();
     dragon.model.updateMatrixWorld(true);
+    updateVertices(verts);
     const capsules = [];
     for (const bone of bones) {
         const child = childOf(bone);
@@ -101,7 +112,7 @@ export function checkClip(dragon, mixer, clip) {
         if (!child || mine.length < 6) continue;
         const a = bone.getWorldPosition(new THREE.Vector3());
         const b = child.getWorldPosition(new THREE.Vector3());
-        const dists = mine.map((v) => segmentDistance(vertexWorld(v, p), a, b)).sort((x, y) => x - y);
+        const dists = mine.map((v) => segmentDistance(v.point, a, b)).sort((x, y) => x - y);
         // an inner core: half the typical distance to the surface, so touching skin is not a fault
         capsules.push({ bone, child, r: dists[Math.floor(dists.length / 2)] * 0.5 });
     }
@@ -113,7 +124,7 @@ export function checkClip(dragon, mixer, clip) {
         const ends = new Map(capsules.map((c) => [c, [c.bone.getWorldPosition(new THREE.Vector3()), c.child.getWorldPosition(new THREE.Vector3())]]));
         for (const { v, c } of pairs) {
             const [x, y] = ends.get(c);
-            const depth = c.r - segmentDistance(vertexWorld(v, q), x, y);
+            const depth = c.r - segmentDistance(v.point, x, y);
             if (depth <= 0) continue;
             const key = regionOf(v.bone.name) + " into " + c.bone.name;
             if (!a.has(key) || a.get(key) < depth) a.set(key, depth);
@@ -122,7 +133,7 @@ export function checkClip(dragon, mixer, clip) {
     };
     const restContacts = frame();
     let restLow = Infinity;
-    for (const v of verts) restLow = Math.min(restLow, vertexWorld(v, p).y);
+    for (const v of verts) restLow = Math.min(restLow, v.point.y);
     // thin parts (the wing membranes) pass through each other without any capsule noticing:
     // test their surfaces for crossing. The rest pose is no baseline here: its raised wings
     // already cross each other behind the back.
@@ -131,10 +142,23 @@ export function checkClip(dragon, mixer, clip) {
     // a wing's skin already meets itself at the wrist, where every finger starts: triangles
     // crossing there in the rest pose are not faults
     const restCross = new Map();
-    for (const [a, b] of WING_SELF_PAIRS)
-        if (panels.has(a) && panels.has(b) && surfacesCross(panels.get(a), panels.get(b))) restCross.set(a + "|" + b, crossingBones(panels.get(a), panels.get(b)).ids);
+    for (const panel of panels.values()) updateSurface(panel);
+    for (const [a, b] of WING_SELF_PAIRS) {
+        if (!panels.has(a) || !panels.has(b)) continue;
+        const panelA = panels.get(a);
+        const panelB = panels.get(b);
+        if (surfacesCross(panelA, panelB)) restCross.set(a + "|" + b, crossingBones(panelA, panelB).ids);
+    }
     const surfacePairs = [...SURFACE_PAIRS.map(([a, b]) => [surfaces, a, b]), ...WING_SELF_PAIRS.map(([a, b]) => [panels, a, b])];
-    const crossings = () => surfacePairs.filter(([set, a, b]) => set.has(a) && set.has(b) && surfacesCross(set.get(a), set.get(b)));
+    /** The surface pairs that cross in the current pose. */
+    const crossings = () => {
+        for (const surface of surfaces.values()) updateSurface(surface);
+        for (const panel of panels.values()) updateSurface(panel);
+        return surfacePairs.filter(([set, a, b]) => {
+            if (!set.has(a) || !set.has(b)) return false;
+            return surfacesCross(set.get(a), set.get(b));
+        });
+    };
     const crossTime = new Map(); // fault -> { value: seconds crossed, t: first time }
 
     const action = mixer.clipAction(clip);
@@ -160,6 +184,7 @@ export function checkClip(dragon, mixer, clip) {
         const t = f / FPS;
         mixer.setTime(t);
         dragon.model.updateMatrixWorld(true);
+        updateVertices(verts);
         for (const [set, a, b] of crossings()) {
             const found = crossingBones(set.get(a), set.get(b), restCross.get(a + "|" + b));
             if (!found.hits) continue;
@@ -176,7 +201,7 @@ export function checkClip(dragon, mixer, clip) {
         // a clip in the air has no ground to sink into and no planted feet
         if (!clip.userData.airborne) {
             for (const v of verts) {
-                const at = vertexWorld(v, p);
+                const at = v.point;
                 const sink = restLow - at.y;
                 if (sink > 0.01) note("ground: " + regionOf(v.bone.name) + " (" + v.bone.name + ") below the base", sink, t);
                 // a pose held in place (a loop that goes nowhere: idle, rear) should keep to the
@@ -306,28 +331,38 @@ function regionSurfaces(verts, keyOf) {
     return out;
 }
 
-const corner = new THREE.Vector3();
-function updateSurface(s) {
-    const pos = s.geometry.attributes.position;
-    s.tris.forEach((tri, k) => tri.forEach((v, j) => pos.setXYZ(k * 3 + j, ...vertexWorld(v, corner).toArray())));
-    pos.needsUpdate = true;
+const identity = new THREE.Matrix4();
+
+/**
+ * Copies the current pose into a surface's triangles, then refits its bounding box and BVH.
+ * The bounding box must be fresh: MeshBVH.intersectsGeometry reuses whatever box the other
+ * geometry already has, and a box left over from an earlier pose hides crossings.
+ */
+function updateSurface(surface) {
+    const position = surface.geometry.attributes.position;
+    surface.tris.forEach((tri, k) => {
+        tri.forEach((vertex, corner) => position.setXYZ(k * 3 + corner, vertex.point.x, vertex.point.y, vertex.point.z));
+    });
+
+    surface.geometry.computeBoundingBox();
+    if (surface.bvh) surface.bvh.refit();
+    else surface.bvh = new MeshBVH(surface.geometry);
 }
 
-/** Whether two surfaces cross in the current pose. */
+/** Whether two surfaces cross in the current pose (both updated by updateSurface). */
 function surfacesCross(a, b) {
-    updateSurface(a);
-    updateSurface(b);
-    return new MeshBVH(b.geometry).intersectsGeometry(a.geometry, new THREE.Matrix4());
+    if (!a.geometry.boundingBox.intersectsBox(b.geometry.boundingBox)) return false;
+    return b.bvh.intersectsGeometry(a.geometry, identity);
 }
 
 /**
- * Where two surfaces cross (positions already updated by surfacesCross): the number of
+ * Where two surfaces cross (positions already updated by updateSurface): the number of
  * crossing triangle pairs, the bones that move the crossing triangles most often, and the
  * pairs themselves (`ids`, as "a:b" triangle numbers). Pairs in `skip` are left out, and so
  * are triangles moved by a common wing part (neighbours in a wing's skin, see WING_PARTS).
  */
 function crossingBones(a, b, skip = null) {
-    const bvh = new MeshBVH(b.geometry);
+    const bvh = b.bvh;
     const pos = a.geometry.attributes.position;
     const tri = new ExtendedTriangle();
     const box = new THREE.Box3();

@@ -41,6 +41,15 @@ describe("dragon states", () => {
         expect(states.current).toBe("fly");
     });
 
+    it("leaves the valley with a take-off, and keeps flying once in the air", () => {
+        const { states, changes } = track();
+        states.send("leave");
+        expect(states.send("leave")).toBe(false);
+        states.send("finished");
+        expect(states.send("leave")).toBe(false);
+        expect(changes).toEqual(["idle>takeoff", "takeoff>fly"]);
+    });
+
     it("returns to the stance on reset from anywhere", () => {
         const { states } = track();
         states.send("leave");

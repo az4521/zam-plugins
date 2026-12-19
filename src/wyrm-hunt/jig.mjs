@@ -62,7 +62,7 @@ function seedRandom() {
 }
 
 /** Puts the open practice game into the scene's situation: the player's turn, with its hand and pieces. */
-function stage({ side, hand, pieces, log, pending, netted }) {
+function stage({ side, hand, pieces, log, pending, netted, wounds }) {
     const w = window.wyrm;
     const g = w.curGame();
     // the computer must not move while the scene is set up
@@ -79,6 +79,7 @@ function stage({ side, hand, pieces, log, pending, netted }) {
     }
     st.dragon.pos = pieces.dragon;
     st.dragon.netted = !!netted;
+    if (wounds) st.dragon.w = wounds;
     pieces.dwarves.forEach((pos, i) => (st.dwarves[i].pos = pos));
     g.log = log;
     w.refresh();
@@ -120,7 +121,7 @@ export async function openScene(browser, url, scene, name = "page") {
         await page.waitForTimeout(2500);
         return { context, page };
     }
-    await page.evaluate(stage, { side: scene.side, hand: cardIds(scene.hand), pieces: PIECES, log: LOG, pending: scene.pending, netted: scene.netted });
+    await page.evaluate(stage, { side: scene.side, hand: cardIds(scene.hand), pieces: PIECES, log: LOG, pending: scene.pending, netted: scene.netted, wounds: scene.wounds });
     // the pieces glide to their places and the cards fly in from the deck
     await page.waitForTimeout(2500);
     return { context, page };

@@ -88,7 +88,7 @@ export const cardArtMethods = {
             return new THREE.Points(geo, material);
         };
         const breathing = () => {
-            const d = dragon("breathe", 0.7);
+            const d = dragon("breathe", 1.0);
             d.updateMatrixWorld(true);
             const bones = { Head001: d.getObjectByName("Head001"), Jaw002: d.getObjectByName("Jaw002") };
             return [d, flames(mouthTip(bones))];
@@ -109,12 +109,12 @@ export const cardArtMethods = {
         // cards with. The dwarves' poses follow the original cards: an axe raised overhead, a
         // crossbow aimed, a dwarf crouched behind his shield.
         const shots = {
-            side0: [() => [dragon("roar", 0.9)], [0.55, 0.25, 1]],
+            side0: [() => [dragon("roar", 1.5)], [0.55, 0.25, 1]],
             side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1]],
             move: [() => [dragon("land", 0.3)], [1, 0.3, 0.6]],
             flight: [() => [dragon("fly", 0.1)], [0.45, -0.05, 1], { air: true }],
             // seen from above the head, so its eye shows open
-            bite: [() => [dragon("bite", 0.38)], [1, 0.45, 0.6], { close: true }],
+            bite: [() => [dragon("bite", 0.55)], [1, 0.45, 0.6], { close: true }],
             fire: [breathing, [1, 0.25, 0.7]],
             guard: [() => [dragon("guard", 0.6)], [0.35, 0.2, 1]],
             // Step shares its cards with Shield and Strike: the Warden, with shield and axe, steps forward

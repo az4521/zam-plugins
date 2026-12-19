@@ -106,5 +106,6 @@ function placedCount() {
 export function sendChosen() {
     const ctx = picks();
     if (turnState() !== "confirm" || !ctx.chosen) return;
+    if (ctx.rallyOpen) return pick({ type: "finishRally" });
     sendAct(wireAct(ctx.chosen, ctx.alloc));
 }

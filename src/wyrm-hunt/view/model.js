@@ -63,7 +63,8 @@ export function hintOf(g) {
         case "option":
             return "Pick one of the card's options.";
         case "confirm":
-            return choosingArea(st) ? "Tap Flight, Fire or Move on the dragon's ledger to place the wound." : "Press Play to confirm.";
+            if (sel.rallyOpen) return "Tap another dwarf to join the attack, or place one wound.";
+            return choosingArea(st) ? "Tap a row to place each wound." : "Press Play to confirm.";
         case "target":
             return targetHint(sel);
         default:
@@ -98,7 +99,7 @@ export function incomingWounds(st) {
 
 /** Whether the player is choosing where the wounds of their attack go past the dragon's armour. */
 export function choosingArea(st) {
-    if (turnState() !== "confirm") return false;
+    if (turnState() !== "confirm" || picks().rallyOpen) return false;
     const plan = woundPlan(st, picks().chosen);
     return !!(plan && plan.choose);
 }

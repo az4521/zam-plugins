@@ -9,7 +9,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { loadModels, buildDragon } from "../board/models.js";
 import { bakeClip } from "./bake.js";
 import { checkClip } from "./check.js";
-import { CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
+import { BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
 import { DragonRig } from "./rig.js";
 
@@ -193,7 +193,13 @@ function startViewer() {
         ["fall", "fall"],
         ["reset", "reset"],
     ];
-    for (const [text, event] of EVENTS) button(text, () => states.send(event));
+    for (const [text, event] of EVENTS)
+        button(text, () => {
+            if (event !== "inhale") return states.send(event);
+            // as on the board (see dragonInhale), the dragon braces with the breath's opening, then holds the inhale
+            states.send("breathe");
+            setTimeout(() => states.send("inhale"), (BREATHE_FROM_INHALE * 1000) / speed);
+        });
     let speed = 1;
     const speedButton = button("speed 1x", () => {
         speed = speed === 1 ? 0.5 : speed === 0.5 ? 0.25 : 1;

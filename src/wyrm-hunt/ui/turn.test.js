@@ -118,6 +118,34 @@ describe("turn machine", () => {
         expect(picks().blocks).toEqual([0, 2]);
     });
 
+    it("lets a second dwarf join Rally before placing wounds, or finishes with one", () => {
+        const st = structuredClone(applyAct(applyAct(initialState(sha256("rally")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+        const card = CARDS.findIndex((c) => c.opts[0].k === "rally");
+        st.turn = 1;
+        st.hands[1] = [card];
+        st.dragon.w = [4, 2, 0, 0];
+        st.dwarves[0].pos = [1, 0];
+        st.dwarves[1].pos = [0, 1];
+        syncTurn(game(st), 1);
+        turnSend({ type: "card", id: card });
+        turnSend({ type: "tap", q: 1, r: 0 });
+        expect(picks().rallyOpen).toBe(true);
+        turnSend("finishRally");
+        expect(picks().rallyOpen).toBe(false);
+        turnSend({ type: "area", a: 3 });
+        expect(picks().alloc).toEqual([3]);
+
+        turnSend("cancel");
+        turnSend({ type: "card", id: card });
+        turnSend({ type: "tap", q: 1, r: 0 });
+        turnSend({ type: "tap", q: 0, r: 1 });
+        expect(picks().rallyOpen).toBe(false);
+        expect(picks().chosen.dwarves).toEqual([0, 1]);
+        expect(picks().alloc).toEqual([2, 2]);
+        turnSend({ type: "area", a: 3 });
+        expect(picks().alloc).toEqual([3, 2]);
+    });
+
     it("makes the picks that have only one answer", () => {
         const base = applyAct(applyAct(initialState(sha256("auto")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] });
         const dwarvesTurn = (setup) => {

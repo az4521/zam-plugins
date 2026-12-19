@@ -35,6 +35,7 @@ const NO_PLAY = {
     chosen: null, // a complete play
     alloc: [], // area for each dragon wound point of the chosen play
     woundOrder: [], // the wound points past the armour, the one placed longest ago first
+    rallyOpen: false, // another dwarf can join before the wound sheet covers the board
     manual: false, // the chosen play waits for Play
 };
 
@@ -95,7 +96,7 @@ function seqPrefix(moves, seq) {
 function withChosen(ctx, o, more = false) {
     const plan = woundPlan(ctx.st, o);
     const manual = more || !!(plan && plan.choose);
-    return { ...ctx, chosen: o, alloc: plan ? fitAlloc(ctx.st, plan) : [], woundOrder: [], manual };
+    return { ...ctx, chosen: o, alloc: plan ? fitAlloc(ctx.st, plan) : [], woundOrder: [], rallyOpen: more && !!plan?.choose, manual };
 }
 function withOption(ctx, oi) {
     const cands = ctx.all.filter((o) => o.opt === oi);
@@ -186,7 +187,7 @@ function pickDwarf(ctx, { i }) {
         picks = picks.sort((a, b) => a - b);
         if (picks.length > 2) return ctx;
         if (picks.length && !cands.some((c) => picks.every((x) => c.dwarves.includes(x)))) return ctx;
-        const next = { ...ctx, picks, chosen: null, alloc: [], manual: false };
+        const next = { ...ctx, picks, chosen: null, alloc: [], rallyOpen: false, manual: false };
         const o = cands.find((c) => c.dwarves.length === picks.length && picks.every((x) => c.dwarves.includes(x)));
         const more = cands.some((c) => c.dwarves.length > picks.length && picks.every((x) => c.dwarves.includes(x)));
         return o ? withChosen(next, o, more) : next;
@@ -306,7 +307,14 @@ const machine = createMachine(
         ready: state(keep("ready"), ...syncs, ...picking),
         option: state(keep("option"), ...syncs, ...picking, toRoute("option", pickOption)),
         target: state(keep("target"), ...syncs, ...picking, toRoute("tap", pickTap)),
-        confirm: state(keep("confirm"), ...syncs, ...picking, toRoute("tap", pickTap), transition("area", "confirm", reduce(pickArea))),
+        confirm: state(
+            keep("confirm"),
+            ...syncs,
+            ...picking,
+            toRoute("tap", pickTap),
+            transition("finishRally", "confirm", reduce((ctx) => ({ ...ctx, rallyOpen: false }))),
+            transition("area", "confirm", reduce(pickArea)),
+        ),
         route: state(
             immediate("ready", guard((ctx) => ctx.card < 0)),
             immediate("option", guard((ctx) => ctx.opt < 0)),

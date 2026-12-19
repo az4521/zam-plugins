@@ -28,6 +28,9 @@ const SCENES = {
     choice: { device: DESKTOP, side: DRAGON, hand: DRAGON_HAND, pick: "bite 2/move 2", show: "card" },
     "choice-hover": { device: DESKTOP, side: DRAGON, hand: DRAGON_HAND, pick: "bite 2/move 2", hover: true, show: "card" },
     "dwarf-choice": { device: DESKTOP, side: DWARVES, hand: DWARF_HAND, pick: "strike 1/step 1", show: "card" },
+    // The Warden's first wound fills the armour; pick where the second lands.
+    wound: { device: { ...DESKTOP, deviceScaleFactor: 1 }, side: DWARVES, hand: ["strike 2"], wounds: [3, 0, 0, 0], pick: "strike 2", show: "page" },
+    "phone-wound": { device: { ...PHONE, deviceScaleFactor: 1 }, side: DWARVES, hand: ["strike 2"], wounds: [3, 0, 0, 0], pick: "strike 2", show: "page" },
     // the dragon breathes fire on the Archer; the dwarves may block with a Shield card
     "phone-block": { device: PHONE, side: DWARVES, hand: DWARF_HAND, pending: { attacker: DRAGON, defender: DWARVES, k: "fire", by: [], hits: [{ target: 0, dmg: 2 }], alloc: [] }, tapHit: true, show: "page" },
     "phone-notice": { device: PHONE, side: DWARVES, hand: DWARF_HAND, pending: { attacker: DRAGON, defender: DWARVES, k: "fire", by: [], hits: [{ target: 0, dmg: 2 }], alloc: [] }, tapHit: true, tapCard: "rally 1", show: "page" },

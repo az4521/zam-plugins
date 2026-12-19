@@ -3,7 +3,7 @@
 // state is ignored, e.g. a guard while flying.
 //
 //   idle         standing on its folded wings; it also glides to another hex on its base this way
-//   takeoff      crouch and first wing beats (finished: fly)
+//   takeoff      crouch and first wing beats, for a flight or to leave the valley (finished: fly)
 //   fly          flying to another hex or out of the valley (land: landing)
 //   land         flaring the wings and touching down (finished: idle)
 //   rear         drawn back to bite, waiting for the dwarves' answer (bite, biteBlocked)
@@ -23,7 +23,8 @@ import { createMachine, interpret, state, transition } from "robot3";
 // a new game, or the board snapping to a position, stands the dragon up again
 const reset = transition("reset", "idle");
 const back = transition("finished", "idle");
-const leave = transition("leave", "fly");
+// leaving the valley starts with a take-off; one already in the air flies on
+const leave = transition("leave", "takeoff");
 const fall = transition("fall", "fall");
 const moves = [transition("takeoff", "takeoff")];
 const attacks = [transition("rear", "rear"), transition("bite", "bite"), transition("biteBlocked", "biteBlocked"), transition("inhale", "inhale"), transition("breathe", "breathe")];
@@ -33,8 +34,8 @@ const grounded = [reset, leave, fall, ...moves, ...attacks, ...reactions];
 
 const machine = createMachine("idle", {
     idle: state(...grounded),
-    takeoff: state(reset, leave, fall, transition("finished", "fly"), transition("land", "land")),
-    fly: state(reset, leave, fall, transition("land", "land")),
+    takeoff: state(reset, fall, transition("finished", "fly"), transition("land", "land")),
+    fly: state(reset, fall, transition("land", "land")),
     land: state(back, ...grounded),
     rear: state(reset, leave, fall, back, transition("bite", "bite"), transition("biteBlocked", "biteBlocked"), transition("hurt", "hurt")),
     bite: state(back, ...grounded),

@@ -175,6 +175,8 @@ export function DragonLedger() {
             return {
                 left: st ? WOUNDS - totalWounds(st) : WOUNDS,
                 netted: !!st && st.dragon.netted,
+                choosing,
+                preselected: choosing && !picks().woundOrder.length,
                 rows: AREAS.map((A, a) => {
                     const w = st ? st.dragon.w[a] : 0;
                     const coming = incoming ? incoming.areas[a] : 0;
@@ -196,7 +198,7 @@ export function DragonLedger() {
         { equals: false },
     );
     return (
-        <aside class={"paper ledger dragon" + (model().rows.some((r) => r.pick) ? " choosing" : "")} ref={torn("b", 4, 21)} aria-label="Dragon wounds">
+        <aside class="paper ledger dragon" classList={{ choosing: model().choosing, preselected: model().preselected }} ref={torn("b", 4, 21)} aria-label="Dragon wounds">
             <div class="ledger-head">
                 <Wax icon="dragon" />
                 <h3 class="ledger-title">Dragon</h3>
@@ -213,6 +215,7 @@ export function DragonLedger() {
                         class="lrow"
                         classList={{ lost: row().lost, losing: row().losing, pick: row().pick }}
                         disabled={!row().pick}
+                        aria-pressed={row().pick ? row().coming > 0 : undefined}
                         title={row().title}
                         onClick={() => pickArea(row().a)}
                     >
