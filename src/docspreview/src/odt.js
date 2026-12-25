@@ -1,5 +1,5 @@
-// ODT con formato: estilos, numeración, negritas, márgenes, tablas, imágenes y notas.
-// Solo se copian propiedades CSS de una lista cerrada y el texto entra con textContent/createTextNode.
+// Formatted ODF: styles, numbering, bold, margins, tables, images and notes.
+// Only allow-listed CSS properties are copied; text goes in through textContent/createTextNode.
 import JSZip from "jszip";
 
 const CSS = {
@@ -84,7 +84,7 @@ export async function odtPage(blob, name) {
         else {
             const fmt = lv.getAttribute("style:num-format") || "";
             c[level - 1] = c[level - 1] === undefined ? startOf(level) : c[level - 1] + 1;
-            c.length = level; // los niveles de debajo vuelven a empezar
+            c.length = level; // deeper levels start over
             const shown = Math.min(Number(lv.getAttribute("text:display-levels")) || 1, level);
             const parts = [];
             for (let i = level - shown + 1; i <= level; i++) {
@@ -152,7 +152,7 @@ export async function odtPage(blob, name) {
             const m = document.createElement("span");
             m.textContent = mark.text;
             apply(m, "text", mark.textStyle);
-            // La etiqueta ocupa la sangría francesa, para que el texto quede alineado.
+            // The label fills the hanging indent so the text stays aligned.
             m.style.cssText += ";display:inline-block;text-indent:0;padding-right:.3em;min-width:" + (mark.indent?.startsWith("-") ? mark.indent.slice(1) : "1.5em");
             p.append(m);
         }
@@ -201,7 +201,7 @@ export async function odtPage(blob, name) {
     page.style.cssText = "box-sizing:border-box;max-width:800px;margin:8px auto;padding:clamp(20px,8%,76px);background:#fff;color:#000;text-align:left;overflow-wrap:anywhere;font:12pt/1.25 'Liberation Serif','Times New Roman',serif";
     props(page, defaults.get("paragraph"));
 
-    // Tamaño y márgenes de hoja del propio documento (A4 si no los trae).
+    // Page size and margins from the document (A4 if missing).
     const px = (v, d) => {
         const m = /^([\d.]+)(cm|mm|in|pt|px)$/.exec(v || "");
         return m ? Number(m[1]) * { cm: 37.8, mm: 3.78, in: 96, pt: 1.333, px: 1 }[m[2]] : d;
@@ -218,7 +218,7 @@ export async function odtPage(blob, name) {
     const body = content.getElementsByTagName("office:body")[0];
     if (body) await walk(body, page);
     else {
-        // Fórmulas (.odf): se muestra el texto de la fórmula.
+        // Formulas (.odf): show the formula text.
         page.textContent = content.getElementsByTagName("annotation")[0]?.textContent || content.documentElement.textContent;
     }
     if (notes.length) {

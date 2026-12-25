@@ -1,5 +1,5 @@
-// Lectores ligeros para Office y LibreOffice. Sacan text, tablas e imágenes; no copian el diseño.
-// Todo se construye con textContent: el archivo puede venir de cualquiera.
+// Light readers for Office and LibreOffice: text, tables and images, not the layout.
+// Everything is built with textContent: the file may come from anyone.
 import JSZip from "jszip";
 import * as XLSX from "@e965/xlsx";
 import * as CFB from "cfb";
@@ -8,10 +8,10 @@ import { t } from "./strings.js";
 export const SHEETS = /\.(xlsx|xlsm|xltx|xltm|xlsb|xlam|xls|xlt|xla|ods|ots|fods)$/i;
 export const WORD = /\.(docx|docm|dotx|dotm)$/i;
 export const OTHER = /\.(doc|dot|rtf|pptx|pptm|ppsx|ppsm|potx|potm|ppt|pps|pot)$/i;
-// OpenDocument y los antiguos de OpenOffice 1.x (salvo las hojas .ods, que van arriba).
+// OpenDocument and old OpenOffice 1.x (.ods sheets are listed above).
 export const ODF = /\.(odt|ott|fodt|odp|otp|fodp|odg|otg|fodg|odm|oth|odf|sxw|stw|sxc|stc|sxi|sti|sxd|std|sxg)$/i;
 
-// Un "bloque" es {h: título} | {p: texto} | {rows: [[celdas]]} | {img: dataURL}
+// A "block" is {h: heading} | {p: text} | {rows: [[cells]]} | {img: dataURL}
 const MAX_BLOCKS = 4000;
 const xmlOf = (text) => new DOMParser().parseFromString(text, "application/xml");
 const tags = (node, name) => [...node.getElementsByTagName(name)];
@@ -30,7 +30,7 @@ async function pptx(bytes) {
         const f = zip.file(path);
         return f ? new Map(tags(xmlOf(await f.async("string")), "Relationship").map((r) => [r.getAttribute("Id"), r.getAttribute("Target")])) : new Map();
     };
-    // Orden real de la presentación; si no, por número de archivo.
+    // Real slide order; otherwise by file number.
     const main = await rels("ppt/_rels/presentation.xml.rels");
     const pres = zip.file("ppt/presentation.xml");
     let slides = pres ? tags(xmlOf(await pres.async("string")), "p:sldId").map((s) => "ppt/" + String(main.get(s.getAttribute("r:id"))).replace(/^\/?(ppt\/)?/, "")).filter((p) => zip.file(p)) : [];
@@ -60,7 +60,7 @@ const stream = (cfb, name) => {
     return entry ? new Uint8Array(entry.content) : null;
 };
 
-// Word 97-2003: se sigue la "piece table" para recuperar el texto en orden.
+// Word 97-2003: follow the piece table to get the text in order.
 function doc(bytes) {
     const cfb = CFB.read(bytes, { type: "array" });
     const word = stream(cfb, "WordDocument");
@@ -77,7 +77,7 @@ function doc(bytes) {
     const n = (tv.getUint32(pos + 1, true) - 4) / 12;
     const cps = pos + 5;
     const pcds = cps + (n + 1) * 4;
-    const total = w.getUint32(0x4c, true); // solo el cuerpo, sin notas ni cabeceras
+    const total = w.getUint32(0x4c, true); // body only, no notes or headers
     const ansi = new TextDecoder("windows-1252");
     const wide = new TextDecoder("utf-16le");
     let text = "";
@@ -93,7 +93,7 @@ function doc(bytes) {
     return lines(text.replace(/\x13[^\x13\x14\x15]*\x14?/g, "").replace(/[\r\x0b\x0c]/g, "\n").replace(/\x07/g, "\t").replace(/[\x00-\x08\x0e-\x1f]/g, ""));
 }
 
-// PowerPoint 97-2003: se recogen los registros de texto.
+// PowerPoint 97-2003: collect the text records.
 function ppt(bytes) {
     const data = stream(CFB.read(bytes, { type: "array" }), "PowerPoint Document");
     if (!data) throw new Error(t("notPowerPoint"));
@@ -106,7 +106,7 @@ function ppt(bytes) {
         if (container) { pos += 8; continue; }
         if (type === 4000 || type === 4008) {
             const text = new TextDecoder(type === 4000 ? "utf-16le" : "windows-1252").decode(data.subarray(pos + 8, pos + 8 + len));
-            // Fuera los textos de la plantilla.
+            // Drop template texts.
             if (!/^(Click to|Haga clic|Pulse para|\*)/.test(text)) out.push(...lines(text.replace(/[\r\x0b]/g, "\n")));
         }
         pos += 8 + len;
@@ -142,12 +142,12 @@ export async function officeBlocks(name, blob) {
     const n = name.toLowerCase();
     if (/\.(pptx|pptm|ppsx|ppsm|potx|potm)$/.test(n)) return pptx(bytes);
     if (/\.(ppt|pps|pot)$/.test(n)) return ppt(bytes);
-    // Muchos .doc son en realidad RTF.
+    // Many .doc files are really RTF.
     if (n.endsWith(".rtf") || (bytes[0] === 0x7b && bytes[1] === 0x5c)) return rtf(bytes);
     return doc(bytes);
 }
 
-/** Hojas de cálculo: [{name, rows}] */
+/** Spreadsheets: [{name, rows}] */
 export async function sheets(blob, maxRows = 500) {
     const book = XLSX.read(new Uint8Array(await blob.arrayBuffer()), { type: "array", sheetRows: maxRows, cellDates: false });
     return book.SheetNames.slice(0, 30).map((name) => ({
