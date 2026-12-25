@@ -23,7 +23,7 @@ const root = join(here, "..", "..");
 const PLUGIN = {
     id: "es.victorewik.docspreview",
     name: "Documents preview",
-    version: "0.8.0",
+    version: "0.9.0",
     description:
         "Cards and preview for PDF, Office, LibreOffice, and text files.",
     author: "victorewik",

@@ -8,11 +8,11 @@ import { t } from "./strings.js";
 import { checkZip } from "./zip.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
-globalThis.pdfjsWorker = pdfWorker; // todo en un solo archivo, sin cargar nada de fuera
+globalThis.pdfjsWorker = pdfWorker; // everything in one file, nothing loaded from outside
 
 const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_PAGES = 100;
-const AUTO_TEXT = 1024 * 1024; // más grande: la tarjeta no descarga sola, y no se edita
+const AUTO_TEXT = 1024 * 1024; // above this the card does not auto-download and the file is read-only
 const AUTO_DOC = 8 * 1024 * 1024;
 const MAX_UNZIPPED = 300 * 1024 * 1024; // lo que puede ocupar un documento zip al descomprimirse
 const AUTO_UNZIPPED = 64 * 1024 * 1024; // y en la tarjeta, que se pinta sola
@@ -41,7 +41,7 @@ function fileInfo(zam, roomId, eventId) {
     return kind && { name, mime, kind, size: ev.content.info?.size };
 }
 
-const cache = new Map(); // últimos adjuntos, para que abrir sea inmediato
+const cache = new Map(); // latest attachments, so opening is instant
 function getMedia(zam, roomId, eventId) {
     let p = cache.get(eventId);
     if (!p) {
@@ -80,7 +80,7 @@ const make = (tag, css, text) => {
 };
 const BUTTON = "display:flex;align-items:center;justify-content:center;flex-shrink:0;min-width:34px;height:34px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--zam-text-secondary,#555);font:inherit;font-size:13px;cursor:pointer";
 
-/** Texto UTF-8, recordando BOM y saltos de Windows para devolver el archivo igual. */
+/** UTF-8 text, remembering BOM and Windows line endings so the file goes back unchanged. */
 async function readText(blob) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
@@ -89,7 +89,7 @@ async function readText(blob) {
         text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
         text = new TextDecoder().decode(bytes);
-        editable = false; // otra codificación: guardar lo estropearía
+        editable = false; // another encoding: saving would corrupt it
     }
     if (text.includes("\0")) editable = false;
     return { text, editable, bom, crlf: text.includes("\r\n") };
@@ -108,7 +108,7 @@ function table(rows) {
     return t;
 }
 
-/** Pinta los bloques como una hoja blanca. */
+/** Draws the blocks as a white page. */
 function paper(blocks) {
     const page = make("div", "box-sizing:border-box;max-width:800px;margin:8px auto;padding:20px;background:#fff;color:#111;text-align:left;overflow-wrap:anywhere");
     for (const b of blocks) {
@@ -116,7 +116,7 @@ function paper(blocks) {
         else if (b.h !== undefined) page.append(make("h3", "margin:18px 0 8px;font-size:17px;border-bottom:1px solid #ddd", b.h));
         else if (b.p !== undefined) page.append(make("p", "margin:6px 0;white-space:pre-wrap", b.p));
         else if (b.rows) {
-            const wrap = make("div", "overflow:auto;margin:8px 0");
+            const wrap = make("div", "overflow:hidden;margin:8px 0");
             wrap.append(table(b.rows));
             page.append(wrap);
         } else if (b.img) {
@@ -129,16 +129,11 @@ function paper(blocks) {
     return page;
 }
 
-/**
- * Un solo motor para la mini vista y la pantalla completa: pinta el documento en
- * `host` (de ancho fijo `width`; el zoom lo escala). Devuelve la limpieza.
- */
 const A4 = { width: 794, height: 1123, padding: "76px" };
 
 /**
- * Un solo motor para la mini vista y la pantalla completa: pinta el documento en
- * `host` como hojas a tamaño real (el zoom las escala).
- * Devuelve { width, total, pages(), destroy() }.
+ * One engine for the mini view and the full screen: draws the document in
+ * `host` as real-size pages (zoom scales them). Returns { width, total, pages(), destroy() }.
  */
 async function renderDoc(blob, info, host, { mini, scroller, alive }) {
     if (info.kind === "pdf") return renderPdf(blob, host, { mini, scroller, alive });
@@ -155,7 +150,7 @@ async function renderDoc(blob, info, host, { mini, scroller, alive }) {
     } else if (info.kind === "odf") {
         source = await odtPage(blob, info.name);
         size = source.paper || A4;
-        // En pequeño, sin las líneas vacías del principio (portadas).
+        // In the mini view, skip leading empty lines (cover pages).
         while (mini && source.firstChild && !source.firstChild.textContent?.trim() && !source.firstChild.querySelector?.("img,table")) source.firstChild.remove();
     } else if (info.kind === "office") {
         const blocks = await officeBlocks(info.name, blob);
@@ -167,7 +162,7 @@ async function renderDoc(blob, info, host, { mini, scroller, alive }) {
         source = make("div", "font:13px/1.45 monospace;color:#111;text-align:left");
         for (const line of text.split("\n").slice(0, 20000)) source.append(make("div", "white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.45em", line));
     }
-    // Una hoja de cálculo ancha ensancha la hoja en vez de cortarse.
+    // A wide spreadsheet widens the page instead of being cut off.
     if (info.kind === "sheet") {
         const probe = make("div", "position:fixed;left:-20000px;top:0;visibility:hidden;width:max-content");
         probe.append(source);
@@ -176,37 +171,78 @@ async function renderDoc(blob, info, host, { mini, scroller, alive }) {
         probe.remove();
         size = { width, height: Math.round(width * 1.414), padding: "40px" };
     }
+    // In documents, cells wrap so the table fits.
+    if (info.kind !== "sheet") for (const td of source.querySelectorAll("td")) Object.assign(td.style, { whiteSpace: "pre-wrap", overflowWrap: "anywhere" });
     const out = await sheetsOf(source, size);
     host.style.width = size.width + "px";
     host.append(out);
-    const pages = [...out.children];
+    const pages = trimBlank([...out.children]);
     return { width: size.width, total: pages.length, pages: () => pages, destroy: () => {} };
 }
 
-/** Página que ocupa el centro de la vista. */
+/** Wraps `host` to scale it without CSS zoom; returns {outer, set(scale)}. */
+function scaler(host) {
+    const outer = make("div", "position:relative;margin:0 auto;overflow:hidden");
+    host.style.position = "absolute";
+    host.style.left = host.style.top = "0";
+    host.style.transformOrigin = "0 0";
+    outer.append(host);
+    let scale = 1;
+    const size = () => {
+        outer.style.width = Math.floor(host.offsetWidth * scale) + "px";
+        outer.style.height = Math.ceil(host.offsetHeight * scale) + "px";
+    };
+    const watcher = new ResizeObserver(size);
+    watcher.observe(host);
+    return {
+        outer,
+        set(s) {
+            scale = s;
+            host.style.transform = `scale(${s})`;
+            size();
+        },
+        dispose: () => watcher.disconnect(),
+    };
+}
+
+function pageTop(page) {
+    const frame = page.ownerDocument.defaultView.frameElement;
+    const top = page.getBoundingClientRect().top;
+    if (!frame) return top;
+    const f = frame.getBoundingClientRect();
+    return f.top + top * (f.width / frame.offsetWidth);
+}
+
+/** Removes trailing empty pages. */
+function trimBlank(pages) {
+    while (pages.length > 1) {
+        const last = pages.at(-1);
+        const body = last.querySelector(":scope > article") || last;
+        if (body.textContent.trim() || body.querySelector("img,table,svg,canvas")) break;
+        pages.pop().remove();
+    }
+    return pages;
+}
+
+/** Current page in the scroller. */
 function currentPage(doc, scroller) {
     const box = scroller.getBoundingClientRect();
-    // La página que manda es la de la parte alta de la vista; al final del todo, la última.
+    // The page near the top of the view wins; at the very bottom, the last one.
     if (scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) return doc.total > doc.pages().length ? doc.pages().length : doc.total;
     const middle = box.top + Math.min(120, box.height / 2);
     let current = 1;
     doc.pages().forEach((page, i) => {
-        const frame = page.ownerDocument.defaultView.frameElement;
-        let top = page.getBoundingClientRect().top;
-        if (frame) {
-            const f = frame.getBoundingClientRect();
-            top = f.top + top * (f.width / frame.offsetWidth);
-        }
+        const top = pageTop(page);
         if (top <= middle) current = i + 1;
     });
     return current;
 }
 
-function trackPages(doc, scroller, label) {
+function trackPages(doc, scroller, show) {
     let waiting = false;
     const update = () => {
         waiting = false;
-        label.textContent = `${currentPage(doc, scroller)} / ${doc.total}`;
+        show(currentPage(doc, scroller));
     };
     scroller.addEventListener("scroll", () => {
         if (!waiting) {
@@ -224,7 +260,7 @@ async function renderPdf(blob, host, { mini, scroller, alive }) {
     const pdf = await task.promise;
     const total = Math.min(pdf.numPages, mini ? 10 : MAX_PAGES);
     let queue = Promise.resolve();
-    // Cada página se dibuja cuando se acerca a la vista.
+    // Each page is drawn when it gets close to the view.
     const watcher = new IntersectionObserver((entries) => {
         for (const { isIntersecting, target } of entries) {
             if (!isIntersecting) continue;
@@ -256,22 +292,39 @@ async function renderPdf(blob, host, { mini, scroller, alive }) {
     return { width, total: pdf.numPages, pages: () => slots, destroy: () => { watcher.disconnect(); task.destroy(); } };
 }
 
-// El DOCX se pinta en un iframe sin scripts y sin red: el archivo puede venir de cualquiera.
+// DOCX is drawn in an iframe with no scripts and no network: the file may come from anyone.
 async function renderDocx(blob, host) {
     const frame = make("iframe", "display:block;width:794px;height:200px;border:0;background:transparent;pointer-events:none");
     frame.setAttribute("sandbox", "allow-same-origin");
     frame.tabIndex = -1;
+    frame.setAttribute("scrolling", "no");
     const ready = new Promise((r) => (frame.onload = r));
     frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'"><body style="margin:0">`;
     host.append(frame);
     await ready;
     const doc = frame.contentDocument;
     await renderAsync(blob, doc.body, doc.head, { renderAltChunks: false, useBase64URL: true });
-    // Después de renderAsync, que vacía el <head>.
-    doc.head.append(Object.assign(doc.createElement("style"), { textContent: ".docx-wrapper{padding:0!important;background:transparent!important;display:block!important}.docx-wrapper>section.docx{box-shadow:none!important;margin:0 0 14px!important}" }));
+    // After renderAsync, which empties <head>.
+    doc.head.append(Object.assign(doc.createElement("style"), { textContent: "table.vp-fit *{overflow-wrap:anywhere!important;min-width:0!important;text-indent:0!important}html,body{overflow:hidden!important}section.docx{overflow:hidden!important}.docx-wrapper{padding:0!important;background:transparent!important;display:block!important}.docx-wrapper>section.docx{box-shadow:none!important;margin:0 0 14px!important}" }));
     await Promise.all([...doc.images].map((i) => i.decode().catch(() => {})));
 
-    // docx-preview solo corta en saltos explícitos: el resto se reparte aquí.
+    // Tables wider than the page are fitted: no horizontal bar, nothing cut off.
+    for (const table of doc.querySelectorAll("section.docx table")) {
+        // The usable width is the page's: <article> stretches with the table.
+        const page = table.closest("section.docx");
+        const css = doc.defaultView.getComputedStyle(page);
+        if (table.offsetWidth <= page.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) + 1) continue;
+        const article = table.closest("article");
+        if (article) article.style.cssText += ";width:100%;min-width:0;box-sizing:border-box";
+        table.style.cssText += ";width:100%!important;max-width:100%!important;table-layout:auto!important;margin-left:0!important";
+        for (const cell of table.querySelectorAll("col,td,th")) {
+            cell.style.width = "auto";
+            cell.style.minWidth = "0";
+        }
+        table.classList.add("vp-fit"); // <span>s bring their own overflow-wrap
+    }
+
+    // docx-preview only splits on explicit breaks: the rest is paginated here.
     const width = Math.max(300, ...[...doc.querySelectorAll("section.docx")].map((s) => s.offsetWidth));
     frame.style.width = width + "px";
     for (const section of doc.querySelectorAll("section.docx")) {
@@ -297,14 +350,15 @@ async function renderDocx(blob, host) {
         });
     }
     host.style.width = width + "px";
-    const fit = () => (frame.style.height = doc.body.scrollHeight + "px");
+    const fit = () => (frame.style.height = Math.ceil(doc.body.scrollHeight) + 2 + "px");
     fit();
     const timer = setTimeout(fit, 500);
-    const pages = [...doc.querySelectorAll("section.docx")];
+    const pages = trimBlank([...doc.querySelectorAll("section.docx")]);
+    fit();
     return { width, total: pages.length, pages: () => pages, destroy: () => clearTimeout(timer) };
 }
 
-/** Tarjeta bajo un mensaje con archivo. Devuelve la limpieza. */
+/** Card under a file message. Returns the cleanup. */
 function attachCard(zam, row) {
     const roomId = zam.navigation.getActiveRoomId();
     const eventId = row.dataset.eventId;
@@ -315,17 +369,17 @@ function attachCard(zam, row) {
         if (dead) return;
         const info = fileInfo(zam, roomId, eventId);
         if (!info) {
-            // Puede que aún se esté descifrando.
+            // It may still be decrypting.
             if (++tries < 4) timer = setTimeout(build, tries * 1500);
             return;
         }
-        // La burbuja de Zam; si cambia su marcado, la tarjeta queda bajo el mensaje.
+        // Zam's bubble; if its markup changes, the card stays under the message.
         const bubble = row.querySelector("[data-sticker-surface] .own-bubble, [data-sticker-surface] .other-bubble") || row.querySelector("[data-sticker-surface] > .contents > .contents");
         card = make("div", "box-sizing:border-box;width:320px;max-width:100%;margin-top:6px;border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;background:#fff;color:#222;border:1px solid rgba(0,0,0,.12)");
         if (!bubble) card.style.cssText += ";flex-basis:100%;order:99;margin-left:52px;max-width:calc(100% - 52px)";
         card.setAttribute("role", "button");
         card.tabIndex = 0;
-        const body = make("div", "height:220px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8a8d93 #eee");
+        const body = make("div", "height:220px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8a8d93 #eee");
         const small = info.size > (info.kind === "text" ? AUTO_TEXT : AUTO_DOC);
         body.append(make("p", "margin:8px;font-size:13px", small ? t("largeFile") : t("loading")));
         card.title = t("previewOf", { name: info.name });
@@ -333,7 +387,7 @@ function attachCard(zam, row) {
         const foot = make("div", "display:flex;justify-content:space-between;padding:5px 8px;font-size:12px;border-top:1px solid #ddd;color:#555");
         foot.append(count, make("span", "", t("expand")));
         card.append(body, foot);
-        // Que un toque en la tarjeta no active los gestos del mensaje.
+        // A tap on the card must not trigger message gestures.
         for (const t of ["pointerdown", "touchstart", "touchmove", "touchend", "mousedown", "dblclick", "contextmenu"]) {
             card.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
         }
@@ -353,15 +407,16 @@ function attachCard(zam, row) {
             (async () => {
                 const { blob } = await getMedia(zam, roomId, eventId);
                 if (dead) return;
-                const host = make("div", "text-align:left;visibility:hidden"); // sin zoom mientras se mide
-                body.replaceChildren(host);
+                const host = make("div", "text-align:left;visibility:hidden"); // unscaled while measuring
+                const zoomer = scaler(host);
+                body.replaceChildren(zoomer.outer);
                 body.style.background = "#e9eaee";
                 const doc = await renderDoc(blob, info, host, { mini: true, scroller: body, alive: () => !dead });
-                destroy = doc.destroy;
+                destroy = () => { zoomer.dispose(); doc.destroy(); };
                 if (dead) return destroy();
-                host.style.zoom = body.clientWidth / doc.width;
+                zoomer.set(body.clientWidth / doc.width);
                 host.style.visibility = "";
-                trackPages(doc, body, count);
+                trackPages(doc, body, (n) => (count.textContent = `${n} / ${doc.total}`));
             })().catch(() => body.replaceChildren(make("p", "margin:8px;font-size:13px", t("tapToOpen"))));
         }, { rootMargin: "200px" });
         watcher.observe(card);
@@ -377,17 +432,120 @@ function attachCard(zam, row) {
     };
 }
 
+const MAX_ROWS = 20000; // read-only files longer than this are cut in the viewer
+
+/**
+ * Code view with a line-number gutter. Each line is a row that wraps (no horizontal bar);
+ * when editable, a transparent textarea sits on top, and the rows only keep the heights
+ * so that every number stays next to its line.
+ */
+function codeView(text, editable) {
+    const el = make("div", "position:relative;min-height:100%;box-sizing:border-box;padding:8px 0;border-radius:8px;overflow:hidden;font:13px/1.5 monospace;tab-size:4;color:var(--zam-text-primary,#222)");
+    const rows = make("div", "");
+    el.append(rows);
+    const WRAP = "white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;letter-spacing:normal";
+    let lines = text.split("\n");
+    const cut = !editable && lines.length > MAX_ROWS;
+    if (cut) lines = lines.slice(0, MAX_ROWS);
+    let gutter = "", current = 0;
+
+    const row = (value) => {
+        const r = make("div", "display:flex;min-height:1.5em");
+        const number = make("span", "flex-shrink:0;box-sizing:border-box;padding-right:8px;text-align:right;user-select:none;color:var(--zam-text-muted,#888)");
+        const content = make("span", "flex:1;min-width:0;box-sizing:border-box;padding:0 8px;" + WRAP, value);
+        if (editable) content.style.visibility = "hidden";
+        r.append(number, content);
+        return r;
+    };
+    const area = editable ? make("textarea", "position:absolute;top:8px;right:0;height:calc(100% - 16px);box-sizing:border-box;margin:0;border:0;outline:0;padding:0 8px;overflow:hidden;resize:none;background:transparent;color:inherit;font:inherit;line-height:inherit;tab-size:inherit;" + WRAP) : null;
+
+    const layout = () => {
+        const width = `calc(${Math.max(2, String(lines.length).length)}ch + 16px)`;
+        if (width === gutter) return;
+        gutter = width;
+        el.style.background = `linear-gradient(to right,var(--zam-bg-tertiary,#f1f2f4) ${width},var(--zam-divider,#ddd) ${width},var(--zam-divider,#ddd) calc(${width} + 1px),var(--zam-bg,#fff) calc(${width} + 1px))`;
+        for (const r of rows.children) r.firstChild.style.width = width;
+        if (area) {
+            area.style.left = width;
+            area.style.width = `calc(100% - ${width})`;
+        }
+    };
+    const fill = () => {
+        lines.forEach((value, i) => {
+            let r = rows.children[i];
+            if (!r) {
+                r = row(value);
+                r.firstChild.textContent = i + 1;
+                r.firstChild.style.width = gutter;
+                rows.append(r);
+            } else if (r.lastChild.textContent !== value) r.lastChild.textContent = value;
+        });
+        while (rows.children.length > lines.length) rows.lastChild.remove();
+        layout();
+    };
+    const mark = (n) => {
+        if (rows.children[current - 1]) rows.children[current - 1].firstChild.style.color = "var(--zam-text-muted,#888)";
+        current = n;
+        if (rows.children[n - 1]) rows.children[n - 1].firstChild.style.color = "var(--zam-text-primary,#222)";
+    };
+
+    layout();
+    fill();
+    if (cut) el.append(make("div", "padding:8px;text-align:center;font-family:var(--zam-font-family,sans-serif)", t("firstLines", { count: MAX_ROWS })));
+    if (area) {
+        area.spellcheck = false;
+        area.setAttribute("aria-label", t("fileContent"));
+        area.value = text;
+        area.setSelectionRange(0, 0);
+        area.addEventListener("input", () => {
+            lines = area.value.split("\n");
+            fill();
+        });
+        el.append(area);
+    }
+
+    return {
+        el,
+        area,
+        count: () => lines.length,
+        caretLine: () => (area ? area.value.slice(0, area.selectionStart).split("\n").length : 1),
+        mark,
+        /** Puts line n at the top of the scroller and the cursor at its start. */
+        goto(n, scroller) {
+            if (area) {
+                const at = lines.slice(0, n - 1).join("\n").length + (n > 1 ? 1 : 0);
+                area.setSelectionRange(at, at);
+            }
+            const r = rows.children[n - 1];
+            if (r) scroller.scrollTop += r.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+            mark(n);
+        },
+        /** Line for the counter while scrolling: the cursor line if on screen, else the first visible one. */
+        topLine(scroller) {
+            const view = scroller.getBoundingClientRect();
+            const at = rows.children[current - 1]?.getBoundingClientRect();
+            if (at && at.bottom > view.top + 4 && at.top < view.bottom - 4) return current;
+            const top = view.top + 4;
+            let lo = 0, hi = rows.children.length - 1;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (rows.children[mid].getBoundingClientRect().bottom > top) hi = mid;
+                else lo = mid + 1;
+            }
+            return lo + 1;
+        },
+    };
+}
+
 function renderEditor(zam, roomId, info, file, box, bar, state) {
-    const area = make("textarea", "box-sizing:border-box;width:100%;height:100%;border:0;padding:12px;background:var(--zam-bg,#fff);color:var(--zam-text-primary,#222);font:13px/1.5 monospace;white-space:pre;resize:none");
-    area.spellcheck = false;
-    area.value = file.text;
-    area.readOnly = !file.editable;
-    box.append(area);
-    if (!file.editable) return;
+    const code = codeView(file.text, file.editable);
+    box.append(code.el);
+    const area = code.area;
+    if (!area) return code;
 
     const original = area.value;
     const LABEL = window.innerWidth < 520 ? t("send") : t("saveAndSend");
-    const save = make("button", BUTTON + ";background:var(--zam-accent-fill,#5c6db1);color:#fff;padding:0 10px;white-space:nowrap", LABEL);
+    const save = make("button", BUTTON + ";background:var(--zam-accent-fill,#5c6db1);color:#fff;height:28px;min-width:44px;padding:0 8px;margin-right:4px;font-size:12px;white-space:nowrap", LABEL);
     save.disabled = true;
     save.style.opacity = ".5";
     let armed = false, sending = false;
@@ -426,6 +584,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state) {
         }
     };
     bar.prepend(save);
+    return code;
 }
 
 function openViewer(zam, roomId, eventId) {
@@ -470,16 +629,17 @@ function openViewer(zam, roomId, eventId) {
             const root = document.createElement("div");
             root.style.cssText = "position:fixed;inset:0;display:flex;flex-direction:column;background:#2b2d31;color:#fff;pointer-events:auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)";
             root.style.cssText += ";background:var(--zam-bg-tertiary,#e9eaee);color:var(--zam-text-primary,#222);font-family:var(--zam-font-family,inherit);padding-top:0";
-            // Cabecera como la de una sala: nombre a la izquierda, acciones a la derecha.
+            // Room-like header: name on the left, actions on the right.
             const bar = make("div", "display:flex;align-items:center;gap:2px;flex-shrink:0;min-height:48px;padding:env(safe-area-inset-top) 8px 0 16px;background:var(--zam-bg,#fff);border-bottom:1px solid var(--zam-divider,#ddd);box-shadow:0 1px 2px rgba(0,0,0,.06)");
             const fileIcon = icon("file");
             fileIcon.style.marginRight = "8px";
+            if (window.innerWidth < 520) fileIcon.style.display = "none";
             fileIcon.style.color = "var(--zam-text-muted,#777)";
             const title = make("div", "flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", name);
             title.title = name;
             const actions = make("div", "display:flex;align-items:center;gap:2px");
             bar.append(fileIcon, title, actions);
-            const box = make("div", "flex:1;min-height:0;overflow:auto;padding:8px 6px");
+            const box = make("div", "flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;padding:8px 6px");
             const status = make("p", "text-align:center", t("loading"));
             box.append(status);
             const button = (content, hint, onclick) => {
@@ -493,18 +653,52 @@ function openViewer(zam, roomId, eventId) {
                 actions.append(b);
                 return b;
             };
-            let zoom = 1, fit = 1, host, area, doc;
-            const counter = make("div", "position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:5px 12px;border-radius:14px;background:rgba(0,0,0,.7);color:#fff;font-size:13px;white-space:nowrap;pointer-events:none");
-            counter.hidden = true;
+            let zoom = 1, fit = 1, area, doc, zoomer;
+            // "page / total" box, as in a PDF reader.
+            const pager = make("div", "display:flex;align-items:center;gap:4px;margin-right:6px;font-size:13px;color:var(--zam-text-secondary,#555);white-space:nowrap");
+            const pageInput = make("input", "width:44px;height:28px;box-sizing:border-box;text-align:center;font:inherit;border:1px solid var(--zam-divider,#ccc);border-radius:6px;background:var(--zam-bg,#fff);color:var(--zam-text-primary,#222);padding:0 2px");
+            pageInput.type = "text";
+            pageInput.inputMode = "numeric";
+            pageInput.setAttribute("aria-label", t("goToPage"));
+            const pageTotal = make("span", "");
+            pager.append(pageInput, pageTotal);
+            pager.hidden = true;
+            pager.style.display = "none";
+            actions.append(pager);
+            let max = 1, go = () => {};
+            const showPage = (n) => {
+                if (document.activeElement !== pageInput) pageInput.value = n;
+            };
+            const enablePager = (total, jump) => {
+                max = total;
+                go = jump;
+                pageTotal.textContent = "/ " + total;
+                pager.style.display = "flex";
+            };
+            const submit = () => {
+                const n = Math.min(max, Math.max(1, parseInt(pageInput.value, 10) || 1));
+                pageInput.value = n;
+                go(n);
+            };
+            pageInput.addEventListener("focus", () => pageInput.select());
+            pageInput.addEventListener("change", submit);
+            pageInput.addEventListener("keydown", (e) => {
+                e.stopPropagation(); // keep Zam from capturing the typing
+                if (e.key === "Enter") { e.preventDefault(); submit(); pageInput.blur(); }
+            });
             const setZoom = (z) => {
                 zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100));
                 percent.textContent = Math.round(zoom * 100) + "%";
-                if (host) host.style.zoom = fit * zoom;
-                if (doc) counter.textContent = `${currentPage(doc, box)} / ${doc.total}`;
+                if (zoomer) {
+                    zoomer.set(fit * zoom);
+                    // Horizontal bar only if the zoomed page does not fit.
+                    box.style.overflowX = doc.width * fit * zoom > box.clientWidth ? "auto" : "hidden";
+                }
                 if (area) area.style.fontSize = 13 * zoom + "px";
             };
             button(icon("minus"), t("zoomOut"), () => setZoom(zoom - 0.25));
             const percent = button("100%", t("resetZoom"), () => setZoom(1));
+            if (window.innerWidth < 430) percent.style.display = "none"; // leaves room for the file name
             button(icon("plus"), t("zoomIn"), () => setZoom(zoom + 0.25));
             button(icon("jump"), t("goToMessage"), () => {
                 if (tryClose()) zam.navigation.openRoom(roomId, { eventId });
@@ -516,7 +710,7 @@ function openViewer(zam, roomId, eventId) {
                 setTimeout(() => URL.revokeObjectURL(url), 60000);
             });
             closeButton = button(icon("close"), t("close"), tryClose);
-            root.append(bar, box, counter);
+            root.append(bar, box);
             el.append(root);
 
             (async () => {
@@ -530,30 +724,43 @@ function openViewer(zam, roomId, eventId) {
                     const file = await readText(blob);
                     if (!open) return;
                     if (blob.size > AUTO_TEXT) file.editable = false;
-                    renderEditor(zam, roomId, { name, mime: mimetype }, file, box, actions, state);
-                    area = box.querySelector("textarea");
-                    area.style.borderRadius = "8px";
-                    const lines = () => {
-                        const total = area.value.split("\n").length;
-                        const line = area.value.slice(0, area.selectionStart).split("\n").length;
-                        counter.textContent = t("lineOf", { line, total });
+                    const code = renderEditor(zam, roomId, { name, mime: mimetype }, file, box, actions, state);
+                    area = code.el; // zoom scales the text and the numbers together
+                    const show = (n) => {
+                        code.mark(n);
+                        showPage(n);
                     };
-                    for (const t of ["keyup", "click", "input"]) area.addEventListener(t, lines);
-                    area.setSelectionRange(0, 0);
-                    lines();
-                    counter.hidden = false;
+                    enablePager(code.count(), (n) => code.goto(n, box));
+                    pageInput.setAttribute("aria-label", t("goToLine"));
+                    pager.title = t("line");
+                    if (code.area) {
+                        for (const t of ["keyup", "click"]) code.area.addEventListener(t, () => show(code.caretLine()));
+                        code.area.addEventListener("input", () => {
+                            max = code.count();
+                            pageTotal.textContent = "/ " + max;
+                            show(code.caretLine());
+                        });
+                    }
+                    box.addEventListener("scroll", () => showPage(code.topLine(box)), { passive: true });
+                    show(1);
                 } else {
-                    host = make("div", "margin:0 auto;text-align:left");
-                    box.append(host);
+                    const host = make("div", "text-align:left;visibility:hidden");
+                    const wrapper = scaler(host);
+                    box.append(wrapper.outer);
                     const rendered = await renderDoc(blob, { name, kind }, host, { mini: false, scroller: box, alive: () => open });
-                    destroy = rendered.destroy;
+                    destroy = () => { wrapper.dispose(); rendered.destroy(); };
                     if (!open) return destroy();
                     doc = rendered;
-                    // 100 % = la hoja ajustada al ancho (sin pasar de su tamaño real).
+                    zoomer = wrapper;
+                    // 100% = page fitted to width (never above its real size).
                     fit = Math.min(1, (box.clientWidth - 12) / doc.width);
                     setZoom(1);
-                    counter.hidden = false;
-                    trackPages(doc, box, counter);
+                    host.style.visibility = "";
+                    enablePager(doc.total, (n) => {
+                        const page = doc.pages()[Math.min(n, doc.pages().length) - 1];
+                        box.scrollTop += pageTop(page) - box.getBoundingClientRect().top - 8;
+                    });
+                    trackPages(doc, box, showPage);
                 }
             })().catch((e) => {
                 if (!open) return;

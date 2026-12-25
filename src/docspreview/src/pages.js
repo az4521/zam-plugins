@@ -1,7 +1,7 @@
-// Reparte un contenido corrido en hojas. Las medidas se toman a tamaño real (sin zoom).
+// Splits flowing content into pages. Measured at real size (no zoom).
 const MAX_SHEETS = 500;
 
-/** Corta un párrafo donde acaba la hoja; devuelve el resto o null si no se puede. */
+/** Splits a paragraph at the page end; returns the rest, or null if impossible. */
 function splitText(el, limit) {
     const doc = el.ownerDocument;
     const walker = doc.createTreeWalker(el, 4);
@@ -37,7 +37,7 @@ function splitText(el, limit) {
     return rest;
 }
 
-/** Pasa las filas que no caben a otra tabla. */
+/** Moves the rows that do not fit into another table. */
 function splitTable(table, limit) {
     const rows = [...table.rows];
     const first = rows.findIndex((r) => r.getBoundingClientRect().bottom > limit);
@@ -49,8 +49,8 @@ function splitTable(table, limit) {
 }
 
 /**
- * `items`: nodos a colocar. `newPage()` crea una hoja y devuelve {body, limit()}.
- * Un <hr> fuerza salto de página.
+ * `items`: nodes to place. `newPage()` creates a page and returns {body, limit()}.
+ * An <hr> forces a page break.
  */
 export function flow(items, newPage) {
     const queue = [...items];
@@ -79,11 +79,11 @@ export function flow(items, newPage) {
             el.remove();
             next();
             queue.unshift(el);
-        } // si es lo único de la hoja (imagen enorme), la hoja crece
+        } // if it is alone on the page (huge image), the page grows
     }
 }
 
-/** Convierte un contenedor corrido en hojas de `width` x `height` px. */
+/** Turns a flowing container into `width` x `height` px pages. */
 export async function sheetsOf(source, { width, height, padding }) {
     await Promise.all([...source.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
     const out = document.createElement("div");
