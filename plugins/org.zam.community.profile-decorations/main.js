@@ -2773,7 +2773,9 @@ function installOverlays(zam, store) {
       return;
     }
     ensurePositioned(row);
-    if (!row.hasAttribute("data-pd-np")) row.setAttribute("data-pd-np", "");
+    // "bar": the account panel, painted by CSS clear of its safe-area padding.
+    const bar = options?.rounded === false;
+    if (!row.hasAttribute("data-pd-np")) row.setAttribute("data-pd-np", bar ? "bar" : "");
     markNameplateText(row);
     if (image) {
       if (existing) {
@@ -2781,13 +2783,17 @@ function installOverlays(zam, store) {
         disarmVideoHover(row);
       }
       unliftRowChildren(row);
+      if (bar) {
+        trackStyle(row, { "--pd-np-image": `url("${cssString(image)}")` });
+        return;
+      }
       trackStyle(row, {
         "background-image": `url("${cssString(image)}")`,
         "background-size": "cover",
         "background-position": "center",
         // Member and DM rows are floating pills; the account panel
         // is a flush bar and keeps its square corners.
-        ...options?.rounded === false ? {} : { "border-radius": "8px" }
+        "border-radius": "8px"
       });
       return;
     }
@@ -4539,6 +4545,26 @@ var PROFILE_DECORATIONS_CSS = `
     height: 100%;
     object-fit: cover;
     pointer-events: none;
+}
+/* The account panel: on phones Zam extends it behind the system's navigation
+   bar with bottom padding. The nameplate inherits that padding and paints
+   only its content box, so it covers the visible bar and not the extra strip. */
+[data-pd-np="bar"] {
+    isolation: isolate;
+}
+[data-pd-np="bar"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    box-sizing: border-box;
+    padding-bottom: inherit;
+    background: var(--pd-np-image, none) center / cover no-repeat content-box;
+    pointer-events: none;
+}
+[data-pd-np="bar"] > .zam-pd-nameplate-video {
+    box-sizing: border-box;
+    padding-bottom: inherit;
 }
 /* The selected DM row paints an opaque gradient on its inner button, which
    hid the nameplate on the wrapper behind it. See-through instead, keeping
