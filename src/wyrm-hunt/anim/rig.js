@@ -90,6 +90,8 @@ const TAIL = ["Tail001", "Tail002", "Tail003", "Tail004", "Tail005", "Tail006", 
 const NECK = ["Spine005", "Spine006", "Spine007", "Spine008", "Spine009", "SkullControl"];
 const BACK = ["Spine002", "Spine003", "Spine004"];
 const FINGERS = ["Finger1", "Finger2", "Finger3", "Finger4"];
+/** The steepest a folded hand lies along its forearm (rise over run): about as in the stance. */
+const FOLD_STEEPEST = 0.8;
 
 /**
  * Posing controls for one dragon model. `reset` returns it to the rest pose; the moves pose
@@ -112,6 +114,8 @@ export class DragonRig {
         this.restInRoot = new Map(
             this.bones.map((bone) => [bone, { q: rootQ.clone().multiply(bone.getWorldQuaternion(new THREE.Quaternion())), p: pos(bone).sub(rootP).applyQuaternion(rootQ) }]),
         );
+        // how a hand folds back along the wing: as in the rest pose
+        this.tuckedHand = { L: this.B.ClawL.quaternion.clone(), R: this.B.ClawR.quaternion.clone() };
         this.limbs = {};
         for (const s of ["L", "R"]) {
             this.limbs["wing" + s] = limb(this.B["Arm" + s], this.B["Forearm" + s], this.B["Claw" + s]);
@@ -208,17 +212,18 @@ export class DragonRig {
      * Lays the neck in a smooth curve from its base, at the shoulders, to where the head's
      * pivot should be: `skull`, measured from the base (model frame). The neck leaves the
      * chest rising by `rise` and arrives at the head moving forward, so a head held lower
-     * than the top of the neck makes an S like a goose's. The neck has a fixed length: the
-     * head ends where it runs out along the curve. `weight` blends from the current pose (0)
-     * to the laid neck (1).
+     * than the top of the neck makes an S like a goose's. `dive` (radians) makes it arrive
+     * from above, heading that far down, for a head bowed under an arched neck. The neck has a
+     * fixed length: the head ends where it runs out along the curve. `weight` blends from the
+     * current pose (0) to the laid neck (1).
      */
-    neckTo(skull, { rise = 0.3, arrive = 0.25 } = {}, weight = 1) {
+    neckTo(skull, { rise = 0.3, arrive = 0.25, dive = 0 } = {}, weight = 1) {
         const base = pos(this.B[NECK[0]]);
         const end = base.clone().add(skull);
         // the head arrives heading forward, turned towards the side it has moved to
         const towards = new THREE.Vector3(skull.x, 0, 0.35).normalize();
         const c1 = base.clone().add(new THREE.Vector3(0, rise, 0)).addScaledVector(towards, rise * 0.1);
-        const c2 = end.clone().addScaledVector(towards, -arrive);
+        const c2 = end.clone().addScaledVector(towards, -arrive * Math.cos(dive)).add(new THREE.Vector3(0, arrive * Math.sin(dive), 0));
         this.layChain(NECK.slice(0, -1), bezier(base, c1, c2, end, 12), weight);
     }
 
@@ -321,17 +326,21 @@ export class DragonRig {
      * the skin hangs low like a cloak. The fingers keep the order they have in the open wing:
      * the fourth lies next to the forearm, the first (the wing's leading edge) fans out
      * furthest. Folded in that order, the skin between two fingers lies between them and
-     * never crosses another finger's. Call it once the arm is placed (placeWing does).
+     * never crosses another finger's. Over a steep forearm (a wrist under its shoulder) they
+     * stay down along the flank, so the wing's tips never stand up over the back. Call it once
+     * the arm is placed (placeWing does).
      */
     foldedFinger(side, i, spread = 1) {
         const s = side === "L" ? 1 : -1;
-        const along = pos(this.B["Forearm" + side]).sub(pos(this.B["Claw" + side])).normalize();
+        const along = pos(this.B["Forearm" + side]).sub(pos(this.B["Claw" + side]));
+        along.y = Math.min(along.y, FOLD_STEEPEST * Math.hypot(along.x, along.z));
+        along.normalize();
         // backwards and down, square to the forearm, without flaring out to the side
         const back = new THREE.Vector3(0, -1, -0.8).normalize();
         back.addScaledVector(along, -back.dot(along)).setX(0).normalize();
-        const fan = (0.2 + 0.15 * (3 - i)) * spread;
+        const fan = (0.2 + 0.12 * (3 - i)) * spread;
         // the fan lies along the flank, each finger a little further out than the one inside it
-        return along.multiplyScalar(Math.cos(fan)).addScaledVector(back, Math.sin(fan)).setX(s * (0.12 + 0.03 * (3 - i))).normalize();
+        return along.multiplyScalar(Math.cos(fan)).addScaledVector(back, Math.sin(fan)).setX(s * (0.15 + 0.03 * (3 - i))).normalize();
     }
 
     /** Where a folded wing's inner edge runs to in the stance: down the flank behind the shoulder, so the skin from the arm to the body lies flat along the side. */
@@ -351,21 +360,26 @@ export class DragonRig {
      * with the elbow pointing towards `elbow` (a direction), finger i points along
      * `fingers(i)`, and the membrane's inner edge runs from the elbow towards point `edge`,
      * which keeps it on its own side of the body. `weight` blends from the current pose (0)
-     * to the placed one (1); on the way the wrist swings out to its own side, so the arms
+     * to the placed one (1); on the way the wrist swings `arc` out to its own side, so the arms
      * never cross over the back. `fingerWeight` does the same for the fingers, so they can
-     * fold or unfold before the arm moves.
+     * fold or unfold before the arm moves. The hand stands flat with its toes forward, as on the
+     * ground (`tucked` 0), or folds back along the wing (1).
      */
-    placeWing(side, at, { fingers, edge, elbow = this.foldedElbow(side), weight = 1, fingerWeight = weight }) {
+    placeWing(side, at, { fingers, edge, elbow = this.foldedElbow(side), weight = 1, fingerWeight = weight, tucked = 0, arc = 0.4 }) {
         if (weight <= 0 && fingerWeight <= 0) return;
         const s = side === "L" ? 1 : -1;
         const arm = this.B["Arm" + side];
         const forearm = this.B["Forearm" + side];
         const wrist = this.B["Claw" + side];
         if (weight > 0) {
+            const hand = wrist.getWorldQuaternion(new THREE.Quaternion());
             const goal = pos(wrist).lerp(at, weight);
-            goal.x += s * 0.4 * 4 * weight * (1 - weight);
+            goal.x += s * arc * 4 * weight * (1 - weight);
             const bend = pos(forearm).sub(pos(arm)).normalize().lerp(elbow.clone().normalize(), weight);
             solveLimb(this.limbs["wing" + side], goal, bend);
+            // a flat hand's bone has no rotation of its own (see models/sculpt.mjs)
+            const placed = new THREE.Quaternion().slerp(forearm.getWorldQuaternion(new THREE.Quaternion()).multiply(this.tuckedHand[side]), tucked);
+            setWorldQuaternion(wrist, hand.slerp(placed, weight));
         }
         const base = pos(wrist);
         FINGERS.forEach((f, i) => {

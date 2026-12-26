@@ -247,13 +247,13 @@
                 <div class="motion-demos">
                     <div class="paper motion-demo" data-torn="b" data-motion="draw">
                         <h3 class="ledger-title">Draw</h3>
-                        <p>A card arcs from the deck into the hand, turning as it flies. <i>glide</i></p>
+                        <p>A card arcs from the deck into the hand, turning as it flies. <i>draw</i></p>
                         <div class="stagebox"></div>
                         <button class="btn small primary run" type="button">Draw a card</button>
                     </div>
                     <div class="paper motion-demo" data-torn="b" data-motion="play">
                         <h3 class="ledger-title">Play</h3>
-                        <p>The card lifts, tips and fades into the board. <i>place</i></p>
+                        <p>The card lifts, tips and fades into the board. <i>play</i></p>
                         <div class="stagebox"></div>
                         <button class="btn small primary run" type="button">Play the card</button>
                     </div>
@@ -273,8 +273,8 @@
 
                 <h2 class="section-title">Sound</h2>
                 <p class="lede">
-                    Paper sounds are made from filtered noise in Web Audio, so they need no files and vary slightly on each play. Seals, pages and the book use the game's existing
-                    recordings. Click a name to hear it.
+                    The sounds of cards, seals, pages and the book are recordings (sounds/). Each step of a card has three or four of them, and none plays twice in a row; in the game
+                    their pitch strays by up to 6% too, and a faster card is louder. The other sounds are made from filtered noise in Web Audio. Click a name to hear it.
                 </p>
                 <div class="paper sheet" data-torn="b">
                     <table class="sound-table">
@@ -282,17 +282,18 @@
                             <tr><th>Sound</th><th>When</th><th>How</th></tr>
                         </thead>
                         <tbody>
-                            <tr><td><button class="btn small" data-sound="rustle">Rustle</button></td><td>Hovering a card, a side card or the deck</td><td><small>70ms of noise, band-pass 3.8–5.2kHz, very quiet</small></td></tr>
-                            <tr><td><button class="btn small" data-sound="snap">Snap</button></td><td>Picking a card up, choosing an option</td><td><small>35ms bright noise and a short click</small></td></tr>
-                            <tr><td><button class="btn small" data-sound="glide">Glide</button></td><td>Drawing, putting a card back, the hand re-fanning</td><td><small>240ms noise, band-pass sweeping 0.9 to 3.4kHz</small></td></tr>
+                            <tr><td><button class="btn small" data-sound="hover">Hover</button></td><td>The pointer brushing over a card or the deck</td><td><small>sounds/card-hover-*.mp3, very quiet</small></td></tr>
+                            <tr><td><button class="btn small" data-sound="pick">Pick</button></td><td>Taking a card up</td><td><small>sounds/card-pick-*.mp3</small></td></tr>
+                            <tr><td><button class="btn small" data-sound="putBack">Put back</button></td><td>Laying a card back into the hand</td><td><small>sounds/card-back-*.mp3</small></td></tr>
+                            <tr><td><button class="btn small" data-sound="draw">Draw</button></td><td>A card sliding off the deck</td><td><small>sounds/card-draw-*.mp3</small></td></tr>
+                            <tr><td><button class="btn small" data-sound="play">Play</button></td><td>A card pushed out towards the board</td><td><small>sounds/card-play-*.mp3</small></td></tr>
+                            <tr><td><button class="btn small" data-sound="discard">Discard</button></td><td>A card thrown off the table</td><td><small>sounds/card-discard-*.mp3</small></td></tr>
                             <tr><td><button class="btn small" data-sound="swipe">Swipe</button></td><td>Turn banner, prompts sliding in</td><td><small>450ms slower sweep</small></td></tr>
-                            <tr><td><button class="btn small" data-sound="place">Place</button></td><td>Playing a card</td><td><small>low thump and a short slide</small></td></tr>
-                            <tr><td><button class="btn small" data-sound="tear">Tear</button></td><td>Picking a card to discard, a warning</td><td><small>six tiny crackles in 200ms</small></td></tr>
+                            <tr><td><button class="btn small" data-sound="tear">Tear</button></td><td>A warning</td><td><small>six tiny crackles in 200ms</small></td></tr>
                             <tr><td><button class="btn small" data-sound="crackle">Crackle</button></td><td>The hunt timer losing a card</td><td><small>four high clicks</small></td></tr>
                             <tr><td><button class="btn small" data-sound="seal">Seal</button></td><td>A wound placed, a block stamped, a side chosen</td><td><small>sounds/stamp.mp3</small></td></tr>
                             <tr><td><button class="btn small" data-sound="page">Page</button></td><td>Switching screens</td><td><small>sounds/page.mp3</small></td></tr>
                             <tr><td><button class="btn small" data-sound="bookOpen">Book</button></td><td>Opening the rules</td><td><small>sounds/book-open.mp3</small></td></tr>
-                            <tr><td><button class="btn small" data-sound="spend">Spend</button></td><td>An action orb going out</td><td><small>sounds/spend.mp3</small></td></tr>
                         </tbody>
                     </table>
                 </div>

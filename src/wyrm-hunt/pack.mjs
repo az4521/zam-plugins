@@ -73,45 +73,59 @@ export function encodeText(bytes) {
  *
  * The widget's loader embeds this function's source, so it uses nothing from outside its body.
  *
+ * As UTF-8 the text has exactly one byte per 7-bit value: a two-byte character stands for two
+ * values. So the browser's own encoder does the slow part, reading the characters, and every 8
+ * bytes then become 7, always at the same places.
+ *
  * @param {string} text
  * @param {number} length
  * @returns {Uint8Array}
  */
 export function decodeText(text, length) {
     const reserved = [0x00, 0x0d, 0x3c];
-    const bytes = new Uint8Array(length);
-    let written = 0;
-    let bits = 0;
-    let count = 0;
-    const put = (value) => {
-        bits = (bits << 7) | value;
-        count += 7;
-        if (count < 8) return;
-        count -= 8;
-        if (written === length) throw new Error("packed text is longer than its data");
-        bytes[written++] = bits >> count;
-        bits &= (1 << count) - 1;
-    };
-
-    for (let i = 0; i < text.length; i++) {
-        const code = text.charCodeAt(i);
-        if (code < 128) {
-            if (reserved.includes(code)) throw new Error(`reserved character ${code} at ${i} in packed text`);
-            put(code);
-            continue;
-        }
-        const index = (code - 128) >> 7;
-        if (index < 3) {
-            put(reserved[index]);
-            put((code - 128) & 127);
-        } else if (index === 3 && code - 512 < 3 && i === text.length - 1) {
-            put(reserved[code - 512]);
-        } else throw new Error(`invalid character ${code} at ${i} in packed text`);
+    for (const value of reserved) {
+        const at = text.indexOf(String.fromCharCode(value));
+        if (at >= 0) throw new Error(`reserved character ${value} at ${at} in packed text`);
     }
 
-    // encodeText pads only the last value, with fewer than 7 zero bits
-    if (written !== length || count >= 7 || bits !== 0) throw new Error("packed text does not match its length");
-    return bytes;
+    // both arrays have room to spare, so that the last turn of the loop may go past the data's end
+    const count = Math.ceil((8 * length) / 7);
+    const values = new Uint8Array(count + 16);
+    const { read, written } = new TextEncoder().encodeInto(text, values.subarray(0, count + 8));
+    if (read < text.length) throw new Error("packed text is longer than its data");
+    const bytes = new Uint8Array(length + 16);
+    const input = new DataView(values.buffer);
+    const output = new DataView(bytes.buffer);
+    let found = written;
+    for (let from = 0, to = 0; from < written; from += 8, to += 7) {
+        let high = input.getInt32(from);
+        let low = input.getInt32(from + 4);
+        // a two-byte character: put its two values in the place of its bytes
+        if ((high | low) & 0x80808080) {
+            for (let i = from; i < from + 8; i++) {
+                if (values[i] < 128) continue;
+                const code = ((values[i] - 0xc0) << 6) | (values[i + 1] & 63);
+                const isEnd = code >= 512 && code < 515 && i === written - 2;
+                if (code >= 512 && !isEnd) throw new Error(`invalid character at byte ${i} in packed text`);
+                values[i] = reserved[isEnd ? code - 512 : (code - 128) >> 7];
+                values[++i] = isEnd ? 0 : code & 127;
+                if (isEnd) found--;
+            }
+            high = input.getInt32(from);
+            low = input.getInt32(from + 4);
+        }
+        // close the gaps between the 7-bit values: first in each pair, then between the pairs
+        high = ((high >> 1) & 0x3f803f80) | (high & 0x7f007f);
+        high = ((high >> 2) & 0xfffc000) | (high & 0x3fff);
+        low = ((low >> 1) & 0x3f803f80) | (low & 0x7f007f);
+        low = ((low >> 2) & 0xfffc000) | (low & 0x3fff);
+        output.setInt32(to, (high << 4) | (low >> 24));
+        output.setInt32(to + 4, low << 8);
+    }
+
+    // encodeText pads only the last value, with zero bits, which end up after the data
+    if (found !== count || bytes.subarray(length).some((byte) => byte !== 0)) throw new Error("packed text does not match its length");
+    return bytes.subarray(0, length);
 }
 
 /**
@@ -123,12 +137,39 @@ export function decodeText(text, length) {
  * @returns {number}
  */
 export function checksum(bytes) {
-    const table = Int32Array.from({ length: 256 }, (_, value) => {
-        for (let i = 0; i < 8; i++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
-        return value;
-    });
+    // 8 bytes at a time: table k holds what a byte does to the sum when k more bytes follow it
+    const tables = new Int32Array(8 * 256);
+    for (let i = 0; i < tables.length; i++) {
+        let value = i < 256 ? i : tables[i - 256];
+        if (i < 256) for (let k = 0; k < 8; k++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+        else value = (value >>> 8) ^ tables[value & 0xff];
+        tables[i] = value;
+    }
+    const words = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    // a function per block, so that `sum` is a plain 32-bit number inside its loop (see decodeLzma)
+    const addBlock = (sum, at, stop) => {
+        sum |= 0;
+        for (; at < stop; at += 8) {
+            const low = words.getInt32(at, true) ^ sum;
+            const high = words.getInt32(at + 4, true);
+            sum =
+                tables[1792 + (low & 0xff)] ^
+                tables[1536 + ((low >> 8) & 0xff)] ^
+                tables[1280 + ((low >> 16) & 0xff)] ^
+                tables[1024 + (low >>> 24)] ^
+                tables[768 + (high & 0xff)] ^
+                tables[512 + ((high >> 8) & 0xff)] ^
+                tables[256 + ((high >> 16) & 0xff)] ^
+                tables[high >>> 24];
+        }
+        return sum;
+    };
+
+    const BLOCK = 4096;
+    const end = bytes.length - (bytes.length % 8);
     let sum = -1;
-    for (const byte of bytes) sum = (sum >>> 8) ^ table[(sum ^ byte) & 0xff];
+    for (let at = 0; at < end; at += BLOCK) sum = addBlock(sum, at, Math.min(at + BLOCK, end));
+    for (let at = end; at < bytes.length; at++) sum = (sum >>> 8) ^ tables[(sum ^ bytes[at]) & 0xff];
     return ~sum >>> 0;
 }
 

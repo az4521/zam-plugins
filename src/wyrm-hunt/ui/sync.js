@@ -2,13 +2,16 @@
 import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { draw } from "./board-view.js";
-import { markGamesRead, refreshView, showLobbyNote } from "../view/store.js";
+import { endLobbyNote, markGamesRead, refreshView, showLobbyNote } from "../view/store.js";
+import { RETRY_AFTER } from "./errand.js";
+import { openLaunched } from "./launch.js";
 import { revealDue } from "./moves.js";
 import { ingestRedaction } from "./redact.js";
 import { sendWaiting } from "./outbox.js";
+import { awaited, isOpen, opened } from "./open-game.js";
 import { ingest } from "./room.js";
 import { refresh } from "./screens.js";
-import { games, ui, view } from "./state.js";
+import { games, ui } from "./state.js";
 
 export function applyTheme(name) {
     document.documentElement.setAttribute(
@@ -32,7 +35,7 @@ export function readWholeGame(gid) {
     if (!ZamGames.isV2Id(gid)) return Promise.resolve();
     const running = wholeReads.get(gid);
     if (running) return running;
-    const el = view.gid ? ui.gameEl : ui.lobbyEl;
+    const el = opened() ? ui.gameEl : ui.lobbyEl;
     const bar = el ? ZamGames.loadingBar(el) : null;
     if (bar) bar.set("Loading game...");
     const done = ZamGames.readGame(gid)
@@ -46,18 +49,48 @@ export function readWholeGame(gid) {
             wholeReads.delete(gid);
             if (games.has(gid)) sendWaiting(games.get(gid));
             if (bar) bar.set(null);
-            if (view.gid === gid) refresh();
+            if (isOpen(gid)) refresh();
             refreshView();
         });
     wholeReads.set(gid, done);
     return done;
 }
 
+let loading = null; // the promise of the load under way
+let failedLoads = 0; // how many in a row have brought nothing
+let retryTimer = 0;
+let failureNote = null; // what the lobby says about it
+
+/** Loads the room's games. While a load is under way, that one is what the caller gets. */
+export function loadRoom() {
+    loading ??= readRoom().finally(() => (loading = null));
+    return loading;
+}
+/** Loads the room's games anew, for an event that is missing: a load that is under way may have begun before it. */
+export async function reloadRoom() {
+    await loading;
+    await loadRoom();
+}
 /**
- * Loads the room's games: the newest events, the games those start, then the history.
+ * Tells the player that a load brought nothing, and tries again some seconds later. A load that works takes the news
+ * back. Only then, or when the tries are over, may an empty list say that there are no games.
+ */
+function noteLoad(hasWorked) {
+    const seconds = hasWorked ? 0 : RETRY_AFTER[failedLoads++];
+    if (hasWorked) {
+        failedLoads = 0;
+        endLobbyNote(failureNote);
+    } else failureNote = showLobbyNote("The games in this room couldn't be loaded." + (seconds ? " Trying again." : " Close the game and open it again."), true);
+    // this load may still wait for the redactions by then
+    if (seconds) retryTimer = setTimeout(reloadRoom, seconds * 1000);
+    else markGamesRead();
+}
+/**
+ * Reads the newest events, the games those start, then the history.
  * The lobby waits for the games to be in; the redactions are applied after them.
  */
-export async function loadRoom() {
+async function readRoom() {
+    clearTimeout(retryTimer);
     const bar = ui.lobbyEl ? ZamGames.loadingBar(ui.lobbyEl) : null;
     const failed = new Set();
     // the redactions are read at the same time and applied after the games
@@ -87,14 +120,14 @@ export async function loadRoom() {
         failed.add("quick");
         failed.add("history");
     }
-    // the host answers once its search of the room is over, so only now may an empty list say there are no games
-    if (failed.has("quick") && failed.has("history"))
-        showLobbyNote("The games in this room couldn't be loaded. Close the game and open it again.", true);
-    markGamesRead();
+    noteLoad(!failed.has("quick") || !failed.has("history"));
     refreshView();
     const reds = await redsRead;
     reds.slice().sort(byTs).forEach(ingestRedaction);
     revealDue();
     games.forEach(sendWaiting);
-    refreshView();
+    // a game the player waits for may have come with the others
+    if (awaited()) openLaunched(awaited().gid);
+    if (opened()) refresh();
+    else refreshView();
 }

@@ -1,0 +1,40 @@
+<!doctype html>
+<!--
+  Holds the widget the way the Zam app does, for IFRAME=1 of phoneperf.mjs: in an iframe with the
+  sandbox of a widget from a bundle (BUNDLE_SANDBOX in Zam's WidgetFrame.svelte) and the features it
+  allows without camera and microphone (widgetAllow.ts). Without allow-same-origin the widget has an
+  origin of its own, so the browser treats it as another site's page.
+
+  It opens widget.html beside it, and passes on its own query.
+-->
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Wyrm Hunt in an iframe</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                overflow: hidden;
+            }
+            iframe {
+                display: block;
+                width: 100%;
+                height: 100%;
+                border: 0;
+            }
+        </style>
+    </head>
+    <body>
+        <iframe
+            sandbox="allow-forms allow-popups allow-scripts allow-presentation allow-downloads allow-modals"
+            allow="encrypted-media; autoplay; clipboard-write; fullscreen"
+            referrerpolicy="no-referrer"
+        ></iframe>
+        <script>
+            document.querySelector("iframe").src = "widget.html" + location.search;
+        </script>
+    </body>
+</html>

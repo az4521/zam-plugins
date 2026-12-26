@@ -5,8 +5,8 @@ import { vi } from "vitest";
 
 vi.stubGlobal("window", { parent: null, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } });
 window.parent = window;
-vi.stubGlobal("document", { getElementById: () => null });
+vi.stubGlobal("document", { getElementById: () => null, documentElement: { dataset: {} } });
 vi.stubGlobal("location", { search: "" });
 
-vi.mock("./sync.js", () => ({ loadRoom: () => Promise.resolve() }));
+vi.mock("./sync.js", () => ({ reloadRoom: () => Promise.resolve() }));
 vi.mock("./members.js", () => ({ nameOf: (userId) => userId }));

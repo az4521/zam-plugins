@@ -1,155 +1,197 @@
 // Board methods that play a move: attacks and their answers, wounds, the net and the closing scene
-// (mixed into Board.prototype by board3d.js).
+// (mixed into Board.prototype by board3d.js). When each starts is up to ui/scenes.js.
 
 import * as THREE from "three";
-import { AREAS } from "../rules.js";
-import { FALL_IMPACT, GUARD_COVERED } from "../anim/dragon-clips.js";
-import { FLIGHT_TIME, walkTime } from "./dragon.js";
-import { DWARF_HEIGHT } from "./models.js";
-import { DRAGON_SIDE, DWARVES_SIDE } from "./geometry.js";
+import { ANSWER_AFTER, DRAGON, isSameHex } from "../ui/scenes.js";
+import { FALL_IMPACT } from "../anim/dragon-clips.js";
+import { GUARD_COVERED, strikeReach } from "../anim/strikes.js";
+import { DRAGON_BLOWS, DWARF_BLOWS } from "../anim/reaction.js";
+import { CROSSFADE, NET_LANDS, ROAR_OVER } from "./dragon.js";
+import { BOLT_FLIGHT } from "./dwarves.js";
+import { DRAGON_SIDE, DWARVES_SIDE, angleBetween, yawTowards } from "./geometry.js";
+import { woundWords } from "./labels.js";
 
 // seconds from the start of the Netter's throw until the net leaves his hand
 const NET_RELEASE = 0.7;
-// seconds from the start of a dwarf's strike until his weapon lands, and how far he leaps in: up
-// to the dragon's chest, or only to the wings it guards with
+// seconds from the start of a dwarf's strike until his weapon lands
 const STRIKE_LANDS = 0.5;
-const STRIKE_REACH = 0.5;
-const STRIKE_REACH_GUARDED = 0.22;
-// the dwarves' attacks on the dragon, which wait for its answer before they play out
-const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
+// seconds until the Archer looses his bolt, sooner when he has taken aim already; he can do something
+// else as soon as he has lowered the crossbow, reloaded or not
+const CROSSBOW_LOOSE = 0.55;
+const CROSSBOW_LOOSE_AIMED = 0.1;
+const CROSSBOW_LOWERED = 0.6;
+// seconds between the pushes of dwarves who strike together: at the same moment, pushes from opposite sides would cancel out
+const RALLY_PUSHES = 0.07;
+// seconds between the wounds of one hit, which rise one after another
+const WOUNDS_APART = 0.18;
+// how soon it is looked again whether the dragon has arrived, in seconds
+const A_MOMENT = 0.05;
+const WARDEN = 1;
+const NETTER = 2;
 
 export const playMethods = {
-    /**
-     * Animates the effects of a move. `winner` is the side that just won, if any. The
-     * dragon's own move starts at once (see update); while the dragon is on its way, the
-     * rest waits until it has arrived, so it never bites, guards or takes a blow on the move.
-     * `onStart(true)` runs when the rest starts; the true says that the board plays the sounds of
-     * the blows itself, as they land (see cue).
-     */
-    play(fx, winner, reason, onStart) {
-        const list = fx || [];
-        const move = list.find((f) => f.t === "dragon");
-        if (move) this.dragon.nextFly = !!move.fly;
-        const start = () => {
-            onStart(true);
-            this.playEffects(list, winner, reason);
-        };
-        if (!this.dragonAfterLanding(start)) start();
-    },
+    breakFreeTime: ROAR_OVER,
 
-    /** Animates the effects of a move with the dragon on the ground (see play). */
-    playEffects(list, winner, reason) {
-        // A bite or fire plays out once its outcome is known. When the defender may still
-        // block, the outcome arrives with their answer, so the dragon rears up (or draws its
-        // breath) and waits.
-        const attack = list.find((f) => f.t === "attack");
-        const fire = list.find((f) => f.t === "fire");
-        if (attack) this.pendingAttack = fire ? { ...attack, dir: fire.dir } : attack;
-        const handled = new Set(fire ? [fire] : []);
-        // the dwarves this move kills: the blow that lands on them fells them
-        const dying = new Set(list.filter((f) => f.t === "dead").map((f) => f.target));
-        const pa = this.pendingAttack;
-        const outcomes = pa ? list.filter((f) => (f.t === "hit" || f.t === "block") && pa.targets.includes(f.target)) : [];
-        let delay = 0;
-        if (pa && pa.k === "bite") {
-            const target = pa.targets[0];
-            const outcome = outcomes[0];
-            if (outcome) {
-                delay = this.resolveBite(target, outcome.t === "block", outcome.dmg, dying.has(target));
-                handled.add(outcome);
-                this.pendingAttack = null;
-            } else if (attack) this.dragonRear(target);
-        } else if (pa && pa.k === "fire") {
-            // fire with nobody in its line has nothing to wait for
-            if (outcomes.length || !pa.targets.length) {
-                delay = this.resolveFire(pa.dir, outcomes, dying);
-                for (const f of outcomes) handled.add(f);
-                this.pendingAttack = null;
-            } else if (attack) this.dragonInhale(pa.dir);
-        } else if (pa && DWARF_ATTACKS.has(pa.k)) {
-            // the dwarves strike or shoot once the dragon has answered: it guards, or takes wounds
-            const guarded = list.some((f) => f.t === "block" && f.target === -1);
-            if (guarded || list.some((f) => f.t === "wound")) {
-                delay = this.dwarvesStrike(pa, !attack, guarded);
-                this.pendingAttack = null;
-            } else if (attack) this.dwarvesReady(pa);
-        } else if (pa && list.some((f) => f.t === "hit" || f.t === "block" || f.t === "wound")) this.pendingAttack = null;
-        let wounds = 0;
-        for (const f of list) {
-            if (handled.has(f)) continue;
-            if (f.t === "dragon" || f.t === "attack" || f.t === "dead") continue;
-            else if (f.t === "net") {
-                // the Netter throws once the dragon stands still, and the net flies when it leaves
-                // his hand (see animateNet)
-                const wait = this.dragonLandsIn();
-                this.dragon.netAt = this.time + wait + NET_RELEASE;
-                this.later(wait, () => {
-                    this.faceDragon(2, true);
-                    this.playDwarf(2, "Throw");
-                    this.later(NET_RELEASE, () => this.cue("net"));
+    /**
+     * Starts the scene of a move (see ui/scenes.js): its effects `fx`, with the figures as they are in the cast
+     * `before` it and `after`; `attack` is the one it makes or answers. Returns how many seconds it
+     * needs each figure, by its number.
+     */
+    perform({ fx, winner, reason, attack, before, after, breaksFree }) {
+        const needed = new Map();
+        const need = (who, seconds) => needed.set(who, Math.max(needed.get(who) || 0, seconds));
+
+        for (const f of fx) {
+            if (f.t === "dragon") {
+                // it may have gone round and come back
+                if (!isSameHex(after.dragon.pos, before.dragon.pos)) need(DRAGON, this.moveDragon(after.dragon.pos, !!f.fly));
+            } else if (f.t === "dwarves")
+                after.dwarves.forEach(({ pos }, i) => {
+                    if (!isSameHex(pos, before.dwarves[i].pos)) need(i, this.moveDwarf(i, pos));
                 });
-            } else if (f.t === "hit")
-                this.later(delay, () => {
-                    this.strikeDwarf(f.target, dying.has(f.target));
-                    this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
-                });
-            else if (f.t === "block" && f.target >= 0)
-                this.later(delay, () => {
-                    this.blockDwarf(f.target);
-                    this.cue("clang");
-                    this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
-                });
-            else if (f.t === "block") {
-                // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
-                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
-                this.later(delay, () => {
-                    this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
-                    this.cue("thud", 0.5);
-                });
+            else if (f.t === "net") this.netDragon(need);
+            else if (f.t === "free") need(DRAGON, this.breakFree().over);
+            else if (f.t === "fury") {
+                this.showHurt(WARDEN, after.dwarves[WARDEN].hp);
+                need(DRAGON, this.dragonRoar().over);
             }
-            else if (f.t === "wound") {
-                // several wounds from one hit rise one after another
-                const n = wounds++;
-                if (!n) this.dragonFallsWith(delay);
-                this.later(delay + n * 0.18, () => {
-                    this.dragonFlinch(1);
-                    this.cue("strike");
-                    this.popText(this.dragon.figure, 1.7, "-1 " + AREAS[f.area].name, "hurt");
-                });
-            }
-            else if (f.t === "free" || f.t === "fury") this.dragonRoar();
         }
+
+        // A blow plays out once its outcome is known. When the defender may still block, that comes with
+        // their answer, so the dragon rears up (or draws its breath), or the dwarves draw back, and waits.
+        const outcomes = fx.filter((f) => f.t === "hit" || f.t === "block" || f.t === "wound");
+        const isNew = fx.some((f) => f.t === "attack");
+        let delay = 0;
+        if (outcomes.length || (isNew && !attack.targets.length)) delay = this.resolveAttack(attack, outcomes, after, isNew, need);
+        else if (isNew) {
+            this.hold(attack);
+            for (const who of [DRAGON, ...attack.by, ...attack.targets]) need(who, ANSWER_AFTER);
+        }
+
         // the dwarves cheer once the dragon lies still
         if (winner === DWARVES_SIDE) this.later(delay + FALL_IMPACT + 0.8, () => this.celebrate());
-        if (winner === DRAGON_SIDE)
-            // the dragon roars once its last attack has played out (a bite's throw, the fire's last flame)
-            this.later(Math.max(1.0, delay + 0.5), () => {
-                const roar = this.dragonRoar();
+        if (winner === DRAGON_SIDE) {
+            const celebrates = () => {
+                const { fades } = this.dragonRoar();
                 // with every card spent, the hunt is over: the dragon leaves the valley once its roar dies away
-                if (reason === "time") this.later(roar, () => this.dragonLeave());
-            });
+                if (reason === "time") this.later(fades, () => this.dragonLeave());
+            };
+            const roars = () => {
+                // its own way to another hex can be the move that ends the game
+                if (this.isMoving(DRAGON)) return this.later(A_MOMENT, roars);
+                if (!breaksFree) return celebrates();
+                this.breakFree();
+                this.later(this.breakFreeTime, celebrates);
+            };
+            // the dragon roars once its last attack has played out (a bite's throw, the fire's last flame); one that
+            // is to break free waits too for a net that the dwarves' last card throws
+            const netLands = breaksFree && fx.some((f) => f.t === "net") ? NET_RELEASE + NET_LANDS : 0;
+            this.later(Math.max(1.0, delay + 0.5, netLands), roars);
+        }
+        return needed;
     },
 
-    /** A blow lands on dwarf `i` and throws him back; the one that kills him (`dies`) fells him. */
-    strikeDwarf(i, dies) {
+    /** The dragon rears up and roars, and tears the net off as it does (see animateNet). Returns what dragonRoar does. */
+    breakFree() {
+        this.dragon.netted = false;
+        return this.dragonRoar();
+    },
+
+    /** The attackers of `attack` get ready, and hold it while the other side decides whether to block. */
+    hold(attack) {
+        if (attack.k === "bite") this.dragonRear(attack.targets[0]);
+        else if (attack.k === "fire") this.dragonInhale(attack.dir);
+        else this.dwarvesReady(attack);
+    },
+
+    /** Plays the blow of `attack` with its `outcomes`; `atOnce` when nobody could block. Returns the seconds until it has landed. */
+    resolveAttack(attack, outcomes, after, atOnce, need) {
+        // what the blow does to each dwarf it finds
+        const meets = outcomes
+            .filter((f) => f.t !== "wound" && f.target >= 0)
+            .map(({ t, target, dmg }) => ({ target, isBlocked: t === "block", dmg, hp: after.dwarves[target].hp, dies: !after.dwarves[target].alive }));
+        if (attack.k === "bite") return this.resolveBite(meets[0], need);
+        if (attack.k === "fire") return this.resolveFire(attack.dir, meets, need);
+
+        // the dwarves strike or shoot once the dragon has answered: it guards, or takes wounds
+        const wounds = outcomes.filter((f) => f.t === "wound");
+        const isGuarded = outcomes.some((f) => f.t === "block");
+        const delay = this.dwarvesStrike(attack, !atOnce, isGuarded, need);
+        if (isGuarded) this.dragonBlocks(attack, delay, need);
+        if (wounds.length) {
+            this.later(delay, () => this.dragonStruck(attack, wounds.length));
+            const words = woundWords(wounds.map(({ area }) => area));
+            wounds.forEach(({ area }, n) =>
+                this.later(delay + n * WOUNDS_APART, () => {
+                    this.dragonWounded(area);
+                    this.cue("strike");
+                    if (words[n]) this.popText(this.dragon.figure, 1.7, words[n], "hurt");
+                }),
+            );
+            // the killing blow fells it
+            if (after.dragon.left <= 0) this.later(delay, () => this.fellDragon());
+            need(DRAGON, delay + (wounds.length - 1) * WOUNDS_APART + this.clipLength("hurt"));
+        }
+        return delay;
+    },
+
+    /** The dragon guards against the blow of `attack`, which lands in `delay` seconds. */
+    dragonBlocks(attack, delay, need) {
+        // it turns to the blow at once, and its wings are closed (GUARD_COVERED into its guard) when it lands
+        const from = this.attackerPosition(attack);
+        const raised = Math.max(0, delay - GUARD_COVERED);
+        this.dragon.alert = from;
+        this.later(raised, () => this.dragonGuard(from));
+        need(DRAGON, raised + this.clipLength("guard") - CROSSFADE);
+        this.later(delay, () => {
+            this.dragonReels(from, DRAGON_BLOWS.guarded);
+            // and the weapons bounce off
+            if (attack.k !== "crossbow")
+                for (const i of attack.by) {
+                    this.dwarfReels(i, DWARF_BLOWS.repelled);
+                    this.weaponLands(i, "wings");
+                }
+            this.popText(this.dragon.figure, 1.7, "Blocked", "blocked");
+            this.cue("thud", 0.5);
+        });
+    },
+
+    /** The Netter throws his net over the dragon. */
+    netDragon(need) {
+        this.faceDragon(NETTER, true);
+        this.dwarfActs(NETTER, "cast", "Throw");
+        // it flies when it leaves his hand (see animateNet)
+        this.later(NET_RELEASE, () => {
+            this.throwNet();
+            this.cue("net");
+        });
+        need(NETTER, this.dwarfClipLength(NETTER, "Throw"));
+        need(DRAGON, NET_RELEASE + NET_LANDS);
+    },
+
+    /** The blows of `attack` land on the dragon and deal it `wounds`: it reels from every dwarf who strikes, one after another. */
+    dragonStruck(attack, wounds) {
+        const blow = attack.k === "crossbow" ? DRAGON_BLOWS.bolt : DRAGON_BLOWS.weapon;
+        attack.by.forEach((i, n) => {
+            this.dragonReels(this.dwarves[i].figure.position, { ...blow(wounds / attack.by.length), late: n * RALLY_PUSHES });
+            // where a bolt strikes, animateBolts knows
+            if (attack.k !== "crossbow") this.weaponLands(i, "hide");
+        });
+    },
+
+    /** A blow lands on dwarf `target`, deals him `dmg` wounds, which leave him `hp`, and throws him back; the one he `dies` of fells him. */
+    strikeDwarf({ target, dies, dmg, hp }) {
         this.cue("strike");
-        if (dies) this.fellDwarf(i);
-        else this.throwDwarf(i);
-    },
-
-    /** Whether the moves so far have played out: nobody is on his way, striking or reeling. A dragon that waits for the answer to its attack counts as done. */
-    hasPlayedOut() {
-        const D = this.dragon;
-        const waiting = D.act && (D.act.kind === "rear" || D.act.kind === "inhale");
-        if (this.timers.length || this.dragonWaiting() || (D.act && !waiting) || D.cast || D.states.current === "hurt") return false;
-        return !this.dwarves.some((d) => d.move || d.knock || d.shake || d.lunge || d.duck);
+        this.showHurt(target, hp);
+        if (dies) this.fellDwarf(target);
+        else this.throwDwarf(target, dmg);
     },
 
     /** The dwarves of `attack` turn to the dragon and get ready while it decides whether to guard: they draw back their weapons, and the Archer takes aim. */
     dwarvesReady(attack) {
         for (const i of attack.by) {
-            if (attack.k === "crossbow") this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
-            else this.swingDwarf(i, Infinity);
+            if (attack.k === "crossbow") this.aimDwarf(i);
+            else this.readyDwarf(i);
         }
     },
 
@@ -158,38 +200,49 @@ export const playMethods = {
      * the dragon decided, so the Archer shoots at once; `guarded` says the dragon guards. Returns
      * the seconds until the blow lands.
      */
-    dwarvesStrike(attack, aimed, guarded) {
+    dwarvesStrike(attack, aimed, guarded, need) {
         for (const i of attack.by) {
             if (attack.k !== "crossbow") {
                 // he leaps in at the dragon as he swings, so the blow reaches it
-                this.swingDwarf(i, STRIKE_LANDS);
-                this.lungeDwarf(i, guarded ? STRIKE_REACH_GUARDED : STRIKE_REACH, STRIKE_LANDS, guarded);
+                need(i, this.swingDwarf(i, this.reachToDragon(i, attack, guarded, STRIKE_LANDS), STRIKE_LANDS, guarded));
             } else {
                 // the Archer raises the crossbow to aim before the shot, and reloads after it
-                const loose = aimed ? 0.1 : 0.55;
-                if (!aimed) this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
-                this.later(loose, () => this.playDwarf(i, "2H_Ranged_Shoot", { at: 0.25, fade: 0.06, then: ["Reload"] }));
+                const loose = aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE;
+                if (!aimed) this.aimDwarf(i);
+                this.later(loose, () => this.looseDwarf(i));
                 this.shootBolt(i, loose, guarded);
+                need(i, loose + CROSSBOW_LOWERED);
             }
         }
-        // a bolt flies for 0.3 s after it leaves the crossbow
         if (attack.k !== "crossbow") return STRIKE_LANDS;
-        return aimed ? 0.45 : 0.85;
+        return (aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE) + BOLT_FLIGHT;
     },
 
-    /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */
-    dragonLandsIn() {
-        const mv = this.dragon.move;
-        if (!mv) return 0;
-        const length = mv.fly ? FLIGHT_TIME : walkTime(mv.from.distanceTo(mv.to));
-        return Math.max(0, 1 - mv.t) * length;
+    /** How far dwarf i leaps in and turns ({ reach, turn }) so that his strike lands on the dragon in `lands` seconds: on its hide, or on the wings it guards with. */
+    reachToDragon(i, attack, guarded, lands) {
+        return strikeReach(i, ...this.dragonStruckAs(i, guarded, this.attackerPosition(attack), lands));
     },
 
-    /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
+    /** How dwarf i's blow finds the dragon in `lands` seconds: [its clip, how far into it, how far to its left he stands (radians)]. `attackers` is where it turns its guard to. */
+    dragonStruckAs(i, guarded, attackers, lands) {
+        const D = this.dragon;
+        const at = D.figure.position;
+        const facing = guarded ? yawTowards(at, attackers) : D.targetYaw;
+        const side = angleBetween(facing, yawTowards(at, this.dwarves[i].pos));
+        if (guarded) return ["guard", GUARD_COVERED, side];
+        const clip = this.dragon.netted ? "netted" : "idle";
+        return [clip, D.actions[clip].time + lands, side];
+    },
+
+    /** Where an attack on the dragon came from: the middle of the attacking dwarves, or, when they stand on opposite sides of it, the one it faces already. */
     attackerPosition(attack) {
-        const by = attack && attack.by.length ? attack.by : this.dwarves.map((d, i) => i).filter((i) => !this.dwarves[i].dead);
+        const { by } = attack;
         const at = new THREE.Vector3();
-        for (const i of by) at.add(this.dwarves[i].figure.position);
-        return at.divideScalar(Math.max(1, by.length));
+        for (const i of by) at.add(this.dwarves[i].pos);
+        at.divideScalar(by.length);
+        const D = this.dragon;
+        if (at.distanceTo(D.figure.position) >= 0.1) return at;
+        const off = by.map((i) => Math.abs(angleBetween(D.targetYaw, yawTowards(D.figure.position, this.dwarves[i].pos))));
+        return this.dwarves[by[off.indexOf(Math.min(...off))]].pos.clone();
     },
 };

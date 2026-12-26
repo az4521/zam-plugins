@@ -85,8 +85,8 @@ export const sha256 = (() => {
 })();
 export function randomHex(bytes) {
     const a = new Uint8Array(bytes);
-    if (window.crypto && window.crypto.getRandomValues)
-        window.crypto.getRandomValues(a);
+    if (globalThis.crypto && globalThis.crypto.getRandomValues)
+        globalThis.crypto.getRandomValues(a);
     else for (let i = 0; i < bytes; i++) a[i] = (Math.random() * 256) | 0;
     return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
 }
@@ -162,35 +162,34 @@ export const KIND_NAME = {
     shield: "Shield",
 };
 // [side, options as [kind, n] pairs, copies]
-// The decks follow the original game: a card-by-card tally of both decks laid out in piles
-// (BoardGameGeek gallery), checked against the German rulebook's count of cards per symbol
-// (p. 6 and p. 9) and close-ups from a video. See _artifacts/drako-rules.md.
-// One dragon card is missing from the tally; the symbol counts make it a fourteenth
-// Bite 2 / Move 2 card. The photo shows two Fire 1 and two Fire 2 cards; the fifth fire
-// card is hidden, and we count it as Fire 1.
+// The decks follow the original game, counted card by card from a photo of a complete copy.
+// The German rulebook's count of cards per symbol (p. 6 and p. 9) agrees.
 export const CARD_SPEC = [
     [SIDE_DRAGON, [["flight", 0]], 5],
-    [SIDE_DRAGON, [["move", 2]], 3],
+    [SIDE_DRAGON, [["move", 2]], 2],
+    [SIDE_DRAGON, [["move", 1]], 1],
     [SIDE_DRAGON, [["guard", 0]], 5],
     [SIDE_DRAGON, [["move", 1], ["guard", 0]], 3],
-    [SIDE_DRAGON, [["bite", 2], ["move", 2]], 14],
-    [SIDE_DRAGON, [["fire", 1]], 3],
-    [SIDE_DRAGON, [["fire", 2]], 2],
+    [SIDE_DRAGON, [["bite", 2], ["move", 2]], 1],
+    [SIDE_DRAGON, [["bite", 2], ["move", 1]], 6],
+    [SIDE_DRAGON, [["bite", 1], ["move", 2]], 7],
+    [SIDE_DRAGON, [["fire", 1]], 2],
+    [SIDE_DRAGON, [["fire", 2]], 3],
     [SIDE_DRAGON, [["bite", 3]], 3],
     [SIDE_DWARVES, [["march", 1]], 2],
     [SIDE_DWARVES, [["strike", 1], ["step", 1]], 5],
     [SIDE_DWARVES, [["strike", 1]], 1],
-    // the tally has 7 and 4; the German rulebook's counts (Step 13, March 8) make it 6 and 5
-    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 6],
-    [SIDE_DWARVES, [["march", 1], ["shield", 0]], 5],
+    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 2],
+    [SIDE_DWARVES, [["step", 2], ["shield", 0]], 5],
+    [SIDE_DWARVES, [["march", 1], ["shield", 0]], 4],
     [SIDE_DWARVES, [["strike", 2]], 3],
     [SIDE_DWARVES, [["crossbow", 1], ["strike", 1]], 1],
-    [SIDE_DWARVES, [["crossbow", 1], ["step", 1]], 1],
+    [SIDE_DWARVES, [["crossbow", 1], ["step", 2]], 1],
     [SIDE_DWARVES, [["crossbow", 1]], 2],
     [SIDE_DWARVES, [["rally", 1]], 4],
     [SIDE_DWARVES, [["shield", 0]], 4],
     [SIDE_DWARVES, [["net", 0]], 1],
-    [SIDE_DWARVES, [["net", 0], ["step", 1]], 1],
+    [SIDE_DWARVES, [["march", 1], ["net", 0]], 1],
     [SIDE_DWARVES, [["crossbow", 1], ["march", 1]], 1],
     [SIDE_DWARVES, [["net", 0], ["shield", 0]], 1],
 ];

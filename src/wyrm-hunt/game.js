@@ -2,27 +2,31 @@ import { render } from "solid-js/web";
 import { ZamWidget } from "./widget-api.js";
 import { ZamGames } from "./zam-games.js";
 import { Sfx } from "./sfx.js";
+import { sound, music, thunder } from "./audio.js";
+import { keepAreas } from "./board/areas-page.js";
 import { hk } from "./rules.js";
-import { sound, music } from "./audio.js";
-import { cursorHex, draw, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
-import { boardPick, cardClick, sendChosen, setOpt, tapHex } from "./ui/choices.js";
-import { picks, turnState } from "./ui/turn.js";
+import { cursorHex, hoverHex, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
+import { boardPick, cardClick, press as pressButton, setOpt, tapHex } from "./ui/choices.js";
+import { ON_BOARD, pickableHexes, picks, turnState, whyNot } from "./ui/turn.js";
 import { listenForDirect } from "./ui/direct.js";
+import { shownLesson, skipLessons } from "./ui/lessons.js";
 import { hostRequest } from "./ui/host.js";
-import { launch, parseLaunch } from "./ui/launch.js";
+import { launch, openLaunched, parseLaunch } from "./ui/launch.js";
 import { lobbyReady } from "./ui/loading.js";
 import { takeMember } from "./ui/members.js";
 import { revealDue, sendAct } from "./ui/moves.js";
+import { awaited, isOpen, opened, waitFor } from "./ui/open-game.js";
 import { sendWaiting } from "./ui/outbox.js";
+import { preloadPictures } from "./ui/pictures.js";
 import { BOT, restorePractice } from "./ui/practice.js";
 import { botChoose } from "./ai.js";
 import { ingestRedaction } from "./ui/redact.js";
 import { ingest, lostSeat } from "./ui/room.js";
 import { curGame, refresh } from "./ui/screens.js";
 import { playFx } from "./ui/sound.js";
-import { CAP_MEMBERS, CAP_SEND, displayNames, EVENT_TYPE, games, LAUNCH_KEY, me, ui, view, WIDGET_BUNDLE_ID } from "./ui/state.js";
+import { CAP_MEMBERS, CAP_SEND, displayNames, EVENT_TYPE, games, LAUNCH_KEY, me, ui, WIDGET_BUNDLE_ID } from "./ui/state.js";
 import { applyTheme, loadRoom } from "./ui/sync.js";
-import { flash, refreshView, showLobbyNote } from "./view/store.js";
+import { refreshView, say, showLobbyNote } from "./view/store.js";
 import { App } from "./view/App.jsx";
 
 /* ---------------------------------------------------------------------------
@@ -44,7 +48,7 @@ import { App } from "./view/App.jsx";
 
 // ?perf exposes the games and the selection for profiling and scripted tests from the console
 if (new URLSearchParams(location.search).has("perf"))
-    window.wyrm = { games, view, ui, refresh, curGame, playFx, turnState, picks, cardClick, setOpt, tapHex, sendChosen, sendAct, botChoose };
+    window.wyrm = { games, opened, ui, refresh, curGame, playFx, turnState, picks, whyNot, cardClick, setOpt, tapHex, press: pressButton, sendAct, botChoose, shownLesson, skipLessons };
 
 displayNames.set(BOT, "Computer");
 if (!ZamWidget.userId) displayNames.set(me, "You");
@@ -81,13 +85,11 @@ Sfx.define({
         Sfx.noise({ f: 520, f2: 1150, q: 0.7, d: 0.7, a: 0.15, v: 0.2 * o.v });
         Sfx.noise({ f: 1050, f2: 260, q: 0.6, at: 0.45, d: 1.25, a: 0.12, v: 0.24 * o.v });
     },
-    // paper: a fingertip brushing a card, a card sliding across paper, a longer swipe
-    rustle(o) {
-        Sfx.noise({ f: 3800, f2: 5200, q: 0.9, d: 0.07, a: 0.008, v: 0.035 * o.v });
+    // distant thunder, a recording
+    thunder(o) {
+        thunder(o.v);
     },
-    glide(o) {
-        Sfx.noise({ f: 900, f2: 3400, q: 1.1, d: 0.24, a: 0.05, v: 0.11 * o.v });
-    },
+    // a long swipe across paper
     swipe(o) {
         Sfx.noise({ f: 600, f2: 2600, q: 0.8, d: 0.45, a: 0.12, v: 0.13 * o.v });
     },
@@ -103,24 +105,18 @@ Sfx.define({
 /* ---- the board: hover lights hexes, a tap picks; a drag turns the camera ---------------------- */
 
 const stage = document.getElementById("stage");
+keepAreas(document.getElementById("app"));
 stage.addEventListener("pointermove", (e) => {
     const g = curGame();
-    const picking = ["placing", "target", "confirm"].includes(turnState());
-    const h = g && g.state && picking ? worldHex(e.clientX, e.clientY) : null;
-    const key = h ? hk(h[0], h[1]) : -1;
-    if (key !== view.hover) {
-        view.hover = key;
-        draw();
-    }
-    // a style write, even of the same value, can restyle the page; this runs on every pointer move
-    const cursor = h ? "pointer" : "default";
-    if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
+    let h = g && g.state && ON_BOARD.has(turnState()) ? worldHex(e.clientX, e.clientY) : null;
+    // during an attack the board takes taps only on whoever is hit
+    if (h && turnState() === "blocking" && !pickableHexes().has(hk(h[0], h[1]))) h = null;
+    hoverHex(h);
 });
 stage.addEventListener("pointerleave", () => {
     // a resting mouse must not take the keyboard's cursor away
     if (document.activeElement === stage) return;
-    view.hover = -1;
-    draw();
+    hoverHex(null);
 });
 // the one pointer that may become a tap; a second finger makes it a camera gesture
 let press = null;
@@ -153,11 +149,10 @@ stage.addEventListener("keydown", (e) => {
 });
 // a mouse or a tap never focuses the board, so its focus frame is the keyboard's alone
 stage.addEventListener("mousedown", (e) => e.preventDefault());
+// nor is a finger that flicks the board a fling, which would swallow the next tap on a card or button (see view/handPress.js)
+stage.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
 stage.addEventListener("focus", placeCursor);
-stage.addEventListener("blur", () => {
-    view.hover = -1;
-    draw();
-});
+stage.addEventListener("blur", () => hoverHex(null));
 
 /* ---- the room: launch messages, theme, events ------------------------------------------------- */
 
@@ -188,19 +183,19 @@ ZamWidget.onEvent((ev) => {
     if (!g) return;
     sendWaiting(g);
     revealDue();
-    if (ui.pendingLaunch === g.gid) launch(g.gid);
-    if (view.gid === g.gid && ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first, so you can only watch this game.");
+    openLaunched(g.gid);
+    if (isOpen(g.gid) && ev.content.kind === "start" && lostSeat(g)) say("Another player joined first, so you can only watch this game.", { isNews: true });
     showNews(g);
 });
 listenForDirect(showNews);
 
 /** Redraws after a change to game `g`, and plays the other player's latest move if it has just arrived. */
 function showNews(g) {
-    if (view.gid !== g.gid) {
+    if (!isOpen(g.gid)) {
         refreshView();
         return;
     }
-    if (g.wasCorrected) flash("The last move was not the one the room has, so the board was corrected.");
+    if (g.wasCorrected) say("The room has another last move, so the board was corrected.", { isNews: true });
     g.wasCorrected = false;
     if (g.last && g.last.live && !g.last.shown) {
         g.last.shown = true;
@@ -211,9 +206,12 @@ function showNews(g) {
 
 restorePractice();
 render(App, document.getElementById("app"));
+preloadPictures();
 lobbyReady();
 startBoard();
+// the player waits for the message's game from the start, unless they open another while the room loads
 const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
+if (startLaunch) waitFor(startLaunch);
 ZamWidget.ready.then(async () => {
     if (!ZamWidget.hasCapability(CAP_SEND)) showLobbyNote("Zam hasn't given this game permission to send moves, so you can only watch.", true);
     // the members read runs alongside the games read; names fill in when it returns
@@ -229,8 +227,8 @@ ZamWidget.ready.then(async () => {
             });
     }
     await loadRoom();
-    if (startLaunch) launch(startLaunch);
-    else if (view.gid) refresh();
+    // the load has not brought the game the player waits for: read it on its own
+    if (awaited()?.gid) launch(awaited().gid);
 });
 
 // every button gives a short click; cards, their options, hits and the deck have their own sounds
@@ -238,9 +236,9 @@ document.addEventListener(
     "click",
     (e) => {
         const b = e.target.closest("button");
-        if (!b || b.disabled || b.matches(".card-press, .choice, .hit, .deck, .lrow")) return;
+        if (!b || b.disabled || b.matches(".card-press, .choice, .hit, .deck, .wound-row")) return;
         sound("click", { v: 0.7 });
     },
     true,
 );
-if (!view.gid) music("menu");
+if (!opened()) music("menu");

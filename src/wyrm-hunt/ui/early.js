@@ -8,6 +8,7 @@
 //
 // `g.early` lists the open game's early moves, oldest first; they are always its latest moves.
 import { actorOf, applyAct } from "../rules.js";
+import { keepUnsent } from "./unsent.js";
 
 /** The number of the last move that the room has, with every move before it. */
 export function lastRecorded(g) {
@@ -41,7 +42,9 @@ export function compareWithRoom(g, { n, sender, act }) {
     if (early.sender === sender && isSame(early.act, act)) {
         early.isRecorded = true;
         while (g.early.length && g.early[0].isRecorded) g.early.shift();
+        g.outbox.find((move) => move.n === n)?.errand.arrived();
         g.outbox = g.outbox.filter((move) => move.n !== n);
+        keepUnsent(g);
         return "recorded";
     }
     const { state } = early.before;
@@ -57,7 +60,11 @@ export function takeBack(g, n) {
     if (!early) return;
     Object.assign(g, early.before);
     g.early = g.early.filter((move) => move.n < n);
+    for (const move of g.outbox) if (move.n >= n) move.errand.drop();
     g.outbox = g.outbox.filter((move) => move.n < n);
+    // those of an earlier visit came after them
+    g.unsent = [];
+    keepUnsent(g);
 }
 
 /** Whether two JSON values are equal. Servers may reorder an object's keys. */

@@ -32,12 +32,12 @@ export const LICENSES = {
  */
 export const ASSETS = {
     dragon: {
-        use: "Dragon",
+        use: "Dragon's skeleton",
         title: "Dragon Rigged",
         author: "na3ee1",
         url: "https://poly.pizza/m/WIOTISRjeX",
         license: "CC-BY-3.0",
-        changes: "compressed, recoloured and reposed",
+        changes: "a new model on its bones, reposed",
         files: ["models/dragon.glb", "flat/{dragon,flight,card-*}.avif"],
     },
     icons: {
@@ -60,20 +60,13 @@ export const ASSETS = {
         files: ["icons/uix/*.svg"],
     },
     adventurers: {
-        use: "Dwarves",
+        use: "Dwarves' skeleton and movements",
         title: "KayKit Adventurers Character Pack",
         author: "Kay Lousberg",
         url: "https://kaylousberg.com",
         license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "flat/{dwarf*,card-*}.avif"],
-    },
-    hexagons: {
-        use: "Valley tiles and scenery",
-        title: "KayKit Medieval Hexagon Pack",
-        author: "Kay Lousberg",
-        url: "https://kaylousberg.com",
-        license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/**", "flat/{valley,card-*}.avif"],
+        // the models are ours, on this pack's skeleton
+        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "models/dwarf-*.glb", "flat/{dwarf*,card-*}.avif"],
     },
     kenney: {
         use: "UI sounds",
@@ -81,7 +74,16 @@ export const ASSETS = {
         author: "Kenney",
         url: "https://kenney.nl",
         license: "CC0-1.0",
-        files: ["sounds/{hover,pick,unpick,lock,draw,click,tick,stamp,book-open,book-close,page}.mp3"],
+        files: ["sounds/{card-*,lock,click,tick,stamp,book-open,book-close,page}.mp3"],
+    },
+    thunder: {
+        use: "Thunder",
+        title: "Freesound",
+        // the pages of the recordings are in sounds/sources.mjs
+        authors: { fission9: "Fission9", sarson: "sarson", martineerok: "Martineerok", "roisin-gleeson": "roisin.gleeson", bansemer: "Bansemer" },
+        url: "https://freesound.org",
+        license: "CC0-1.0",
+        files: ["sounds/*--thunder-*.webm"],
     },
     "music-menu": {
         use: "Lobby music",
@@ -101,6 +103,9 @@ export const ASSETS = {
     },
 };
 
+/** Files of the widget that show nobody else's work, in the same patterns: the scripts in models/ make the valley. */
+export const OWN = ["flat/valley.avif"];
+
 /**
  * Code and fonts from npm packages. Name, author, licence and link come from the package's
  * package.json, the licence text from its LICENSE file; the fields here override them.
@@ -114,8 +119,6 @@ export const SOFTWARE = {
     "three-mesh-bvh": { use: "Fast ray casting" },
     robot3: { use: "Turn state machine", licenseFile: "licenses/robot3.txt" },
     "solid-js": { use: "Interface", name: "SolidJS", author: "Ryan Carniato" },
-    // three.js ships meshoptimizer's decoder in its examples folder
-    meshoptimizer: { use: "Model decompression", files: ["three/examples/jsm/libs/meshopt_decoder.module.js"] },
     "@fontsource/almendra": { use: "Font", name: "Almendra", author: "Ana Sanfelippo" },
     "@fontsource/almendra-sc": { use: "Font", name: "Almendra SC", author: "Ana Sanfelippo" },
 };

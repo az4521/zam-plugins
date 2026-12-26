@@ -1,61 +1,49 @@
-// When a game ends, the board plays its closing scene while the picture fades to grey; then
-// the result appears on a band across the board, with the next steps below it.
+// When a game ends, the board plays its closing scene; then the result appears on a band in the hand's
+// place, with the next steps below it. When the scene is over the board knows (see scenes.js). How far
+// this has come is the open game's `result` (see gameRecord in open-game.js).
 import { SIDE_DWARVES } from "../rules.js";
-import { hideEnding, showEnding } from "../view/store.js";
+import { refreshView, watch } from "../view/store.js";
 import { nameOf } from "./members.js";
+import { opened } from "./open-game.js";
 import { isDone, seatOf } from "./room.js";
-import { me, ui, view } from "./state.js";
+import { curGame } from "./screens.js";
+import { me, ui } from "./state.js";
 
-/** How many ms after the winning move's scene starts on the board the result shows: the dragon takes its time to fall. */
-export const endingDelay = (winner) => (winner === SIDE_DWARVES ? 6500 : 5000);
-let endingTimer = 0;
-
-/** Shows the result of the open game once its closing scene has played; hides it otherwise. */
-export function scheduleEnding(g) {
-    if (!g || !isDone(g) || g.cancelled) {
-        cancelEnding();
-        return;
-    }
-    if (view.endFor === g.gid) return;
-    view.endFor = g.gid;
-    armEnding(g);
+/** Has the result of the open game `g` wait for the board, or takes it back with the move that won the game. */
+export function awaitResult(g) {
+    const open = opened();
+    if (!isDone(g) || g.cancelled) open.result = null;
+    else open.result ??= "due";
+    // without a board there is nothing to wait for
+    if (!ui.board3d) showResult();
 }
 
-/**
- * Shows the result at ui.endingAt. The winning move may wait for the dragon to land first
- * (see Board.play): then the result waits until its scene has started, which moves
- * ui.endingAt later (see playFx).
- */
-function armEnding(g) {
-    const waiting = () => ui.endingAt > performance.now() || (ui.board3d && ui.board3d.dragonWaiting());
-    endingTimer = setTimeout(
-        () => {
-            if (waiting()) armEnding(g);
-            else if (view.gid === g.gid) showEnding(resultOf(g));
-        },
-        Math.min(500, Math.max(0, ui.endingAt - performance.now())),
-    );
+/** Shows the result of the open game, now that the board has nothing more to show of it. */
+export function showResult() {
+    const open = opened();
+    if (open?.result !== "due") return;
+    open.result = "shown";
+    refreshView();
 }
 
-export function cancelEnding() {
-    clearTimeout(endingTimer);
-    hideEnding();
-}
-
-/** The title and the one line of the result, for the player (or a watcher) of game `g`. */
-function resultOf(g) {
+/** The title and the one line of the open game's result (`who`, if that is a player, and the `reason`), for the player or a watcher, while it shows; else null. */
+export function shownResult() {
+    watch();
+    if (opened()?.result !== "shown") return null;
+    const g = curGame();
     const slot = seatOf(g, me);
     const st = g.state;
     const won = slot !== -1 && st.winner === slot;
     const title = slot === -1 ? (st.winner === SIDE_DWARVES ? "Dwarves win" : "Dragon wins") : won ? "Victory" : "Defeat";
-    return { title, reason: endingReason(g), won: slot === -1 || won };
+    return { title, ...endingReason(g), won: slot === -1 || won };
 }
 
 /** One line on how the game ended, in the players' terms. */
 function endingReason(g) {
     const st = g.state;
-    if (g.resignedBy !== -1 && g.resignedBy !== undefined) return nameOf(g.players[g.resignedBy]) + " resigned.";
-    if (st.winner === SIDE_DWARVES) return "The dwarves killed the dragon.";
-    if (st.reason === "time") return "The dwarves ran out of cards, and the dragon got away.";
-    return "All three dwarves are dead.";
+    if (g.resignedBy !== -1 && g.resignedBy !== undefined) return { who: nameOf(g.players[g.resignedBy]), reason: "resigned." };
+    if (st.reason === "claim") return { who: nameOf(g.players[1 - st.winner]), reason: "left the game." };
+    if (st.winner === SIDE_DWARVES) return { reason: "The dwarves killed the dragon." };
+    if (st.reason === "time") return { reason: "The dwarves ran out of cards, and the dragon got away." };
+    return { reason: "All three dwarves are dead." };
 }

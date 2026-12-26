@@ -6,10 +6,11 @@
 //   node src/wyrm-hunt/shots.mjs choice art   the named scenes
 //   PROBE='<js>' node src/wyrm-hunt/shots.mjs choice   also prints what the expression returns in the page
 //
-// The widget must be built first (pnpm build:wyrm-hunt).
+// The widget must be built first (pnpm build:wyrm-hunt). WYRM_GPU=1 draws on the graphics card.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { DESKTOP, DRAGON, DRAGON_HAND, DWARF_HAND, DWARVES, PHONE, cardIds, launch, openScene, root, serveWidget } from "./jig.mjs";
+import { launchBrowser } from "./browser.mjs";
+import { DESKTOP, DRAGON, DRAGON_HAND, DWARF_HAND, DWARVES, PHONE, cardIds, openScene, root, saveArtSheet, serveWidget } from "./jig.mjs";
 
 const out = join(root, "_artifacts", "shots");
 
@@ -51,7 +52,7 @@ const SCENES = {
     "phone-lobby": { device: PHONE, lobby: true, show: "page" },
     // a finger held on a card opens its details
     "phone-hold": { device: PHONE, side: DRAGON, hand: DRAGON_HAND, hold: "bite 2/move 2", show: "page" },
-    "phone-hold-dwarf": { device: PHONE, side: DWARVES, hand: DWARF_HAND, hold: "net/step 1", show: "page" },
+    "phone-hold-dwarf": { device: PHONE, side: DWARVES, hand: DWARF_HAND, hold: "march 1/net", show: "page" },
     art: { device: DESKTOP, side: DRAGON, hand: DRAGON_HAND, show: "art" },
 };
 
@@ -113,7 +114,7 @@ async function shoot(browser, name, scene) {
 
     if (process.env.PROBE) console.log(await page.evaluate(process.env.PROBE));
     const file = join(out, name + ".png");
-    if (scene.show === "art") await saveArt(page, name);
+    if (scene.show === "art") await saveArtSheet(page, file);
     else await page.screenshot({ path: file, clip: await clipFor(page, scene.show) });
     console.log(file);
     await context.close();
@@ -134,21 +135,11 @@ async function clipFor(page, show) {
     }, show);
 }
 
-/** Writes every baked card picture side by side on one sheet. */
-async function saveArt(page, name) {
-    const html = await page.evaluate(() => {
-        const cells = Object.entries(window.wyrmBoard.art).map(([kind, src]) => `<figure><img src="${src}"><figcaption>${kind}</figcaption></figure>`);
-        return `<body style="margin:0;background:#100f0f;color:#cecdc3;font:15px sans-serif;display:grid;grid-template-columns:repeat(4,320px);gap:8px;padding:8px">${cells.join("")}<style>figure{margin:0}img{width:320px;display:block}</style>`;
-    });
-    await page.setContent(html);
-    await page.screenshot({ path: join(out, name + ".png"), fullPage: true });
-}
-
 mkdirSync(out, { recursive: true });
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!SCENES[name]) throw new Error("no scene " + name + "; scenes: " + Object.keys(SCENES).join(", "));
 const { url, close } = await serveWidget();
-const browser = await launch();
+const browser = await launchBrowser();
 try {
     for (const name of wanted.length ? wanted : Object.keys(SCENES)) await shoot(browser, name, SCENES[name]);
 } finally {

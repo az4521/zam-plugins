@@ -1,6 +1,6 @@
 import { AnimationClip, AnimationMixer, LoopOnce, NumberKeyframeTrack, Object3D } from "three";
 import { describe, expect, it } from "vitest";
-import { Blender } from "./blend.js";
+import { Blender, LateBones } from "./blend.js";
 
 /** An object whose position.x is 0, 1 and 2 in clips a, b and c, blended by a Blender that starts on a. */
 function figure() {
@@ -21,6 +21,27 @@ function figure() {
 }
 
 const largestStep = (values) => Math.max(...values.slice(1).map((x, i) => Math.abs(x - values[i])));
+
+describe("LateBones", () => {
+    it("start from how they stand, ease into the clip and leave it as it was", () => {
+        const bone = new Object3D();
+        const late = new LateBones([bone]);
+        bone.rotation.y = 1;
+        late.keep(5, 0.4);
+        // the clip has the bone at rest at once, and a mixer does not write it again as it does not change
+        bone.rotation.y = 0;
+        const shown = Array.from({ length: 31 }, (_, frame) => {
+            late.release();
+            late.pose(5 + frame / 60);
+            return bone.quaternion.angleTo(new Object3D().quaternion);
+        });
+
+        expect(shown[0]).toBeCloseTo(1, 5);
+        expect(shown[12]).toBeCloseTo(0.5, 1);
+        expect(shown.at(-1)).toBe(0);
+        expect(largestStep(shown)).toBeLessThan(0.07);
+    });
+});
 
 describe("Blender", () => {
     it("reaches the new clip and drops the old one", () => {

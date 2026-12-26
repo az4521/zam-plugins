@@ -1,0 +1,1302 @@
+/* Everything that stands around the board. Where each part stands comes from board/areas.js. */
+
+/* ==== Game: top bar, status, timer =================================================================== */
+
+/* the player chips sit in the middle column, so they are centred on the screen whatever the
+   widths of the back button and the tools */
+.game .topbar {
+    position: absolute;
+    inset: var(--topbar);
+    display: grid;
+    /* long names shrink the middle column instead of pushing the tools out */
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
+    align-items: start;
+    gap: 8px;
+    pointer-events: none;
+}
+.topbar > * {
+    pointer-events: auto;
+    justify-self: start;
+}
+.topbar .token-btn {
+    width: var(--topbar-height);
+    height: var(--topbar-height);
+}
+.topbar .token-btn .icon {
+    width: 50%;
+    height: 50%;
+}
+/* in a low bar the paper is smaller than the button: a clear border, which takes taps too, makes it as large as a
+   finger. The paper's own border and shadow then follow its picture */
+:where([data-bar="low"]) .topbar .token-btn {
+    box-sizing: border-box;
+    width: calc(var(--topbar-height) + 2 * var(--topbar-reach));
+    height: calc(var(--topbar-height) + 2 * var(--topbar-reach));
+    margin: calc(-1 * var(--topbar-reach));
+    border: var(--topbar-reach) solid transparent;
+    background-clip: padding-box;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.6),
+        inset 0 0 0 1px color-mix(in srgb, var(--paper-4) 80%, black),
+        inset 0 0 0 3px rgba(143, 111, 66, 0.18);
+    filter: drop-shadow(0 2px 0 var(--paper-4)) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));
+}
+.topbar .players {
+    /* grid shares the room out so that only the long name is cut */
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, auto);
+    justify-content: center;
+    gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+    pointer-events: none;
+}
+.topbar .tools {
+    position: relative;
+    z-index: 20;
+    justify-self: end;
+}
+.tools .tool-list {
+    display: flex;
+    gap: 7px;
+}
+/* the three-dot button shows only on a narrow screen */
+.tools .more {
+    display: none;
+}
+/* a player's name tag; the one whose turn it is has a gold frame, which flashes when the turn starts */
+.player-tag {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 6px 5px;
+    font-size: 16px;
+    font-weight: 700;
+    pointer-events: auto;
+    transition:
+        transform 0.3s var(--ease-settle),
+        opacity 0.3s;
+    --paper-radius: 4px;
+}
+.player-tag .wax {
+    --size: 30px;
+}
+.player-tag {
+    min-width: 0;
+}
+.player-tag .who {
+    max-width: min(14em, 18vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* a move that is slow to reach the room */
+.player-tag .sending {
+    flex: none;
+    display: inline-flex;
+    color: var(--crimson);
+    animation: sending-pulse 1.2s ease-in-out infinite alternate;
+}
+.player-tag .sending .icon {
+    width: 16px;
+    height: 16px;
+}
+@keyframes sending-pulse {
+    from {
+        opacity: 0.35;
+    }
+}
+.player-tag .cards {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 14px;
+    color: var(--ink-2);
+}
+.player-tag .cards .icon {
+    width: 15px;
+    height: 15px;
+    color: var(--ink-3);
+}
+.player-tag.idle {
+    opacity: 0.6;
+    transform: scale(0.92);
+}
+.player-tag.active {
+    /* shadows without a blur draw a line around the paper that follows its torn edge */
+    filter: drop-shadow(1.5px 0 0 var(--gilt-hi)) drop-shadow(-1.5px 0 0 var(--gilt-hi)) drop-shadow(0 1.5px 0 var(--gilt-hi)) drop-shadow(0 -1.5px 0 var(--gilt-hi)) drop-shadow(0 0 6px var(--gilt));
+    animation: turn-pop 0.6s var(--ease-settle);
+}
+.player-tag.active::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    clip-path: var(--torn, none);
+    background: rgb(255, 236, 170);
+    opacity: 0;
+    pointer-events: none;
+    animation: turn-flash 0.9s ease-out;
+}
+@keyframes turn-flash {
+    20% {
+        opacity: 0.75;
+    }
+}
+@keyframes turn-pop {
+    30% {
+        transform: scale(1.12);
+    }
+}
+
+/* the hunt timer: a bar shrinking towards the dwarves' hourglass seal. --left (0 to 1) is the share of
+   the dwarves' cards still in deck and hand; the fill slides left under the seal as it shrinks */
+.fuse {
+    position: absolute;
+    inset: var(--timer);
+    display: flex;
+    align-items: center;
+    pointer-events: auto;
+}
+.fuse .end {
+    position: relative;
+    z-index: 2;
+    /* the fuse starts under the seal */
+    margin-right: calc(var(--size) * -0.5);
+    --size: 38px;
+}
+.fuse .groove {
+    flex: 1;
+    height: 12px;
+    padding: 2px;
+    border-radius: 0 999px 999px 0;
+    background: linear-gradient(rgba(12, 8, 5, 0.88), rgba(32, 22, 14, 0.88));
+    box-shadow:
+        inset 0 1px 3px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(214, 166, 70, 0.35),
+        0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.fuse .track {
+    display: block;
+    height: 100%;
+    overflow: hidden;
+}
+.fuse .fill {
+    position: relative;
+    display: block;
+    height: 100%;
+    border-radius: 0 999px 999px 0;
+    background:
+        linear-gradient(rgba(255, 255, 255, 0.4), transparent 45%, rgba(0, 0, 0, 0.25)),
+        linear-gradient(90deg, var(--gilt-deep), var(--gilt) 70%, var(--gilt-hi));
+    transform: translateX(calc((var(--left) - 1) * 100%));
+    transition: transform 0.6s var(--ease-paper);
+}
+.fuse.low .fill {
+    background:
+        linear-gradient(rgba(255, 255, 255, 0.3), transparent 45%, rgba(0, 0, 0, 0.3)),
+        linear-gradient(90deg, var(--crimson-deep), var(--crimson) 70%, var(--crimson-hi));
+}
+.fuse.low .end {
+    animation: seal-throb 1s ease-in-out infinite;
+}
+@keyframes seal-throb {
+    50% {
+        transform: scale(1.12);
+        box-shadow: 0 0 16px 4px rgba(200, 69, 47, 0.6);
+    }
+}
+.fuse .count {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 10px;
+    padding: 4px 9px;
+    line-height: 1;
+    --paper-radius: 3px;
+}
+.fuse .count .num {
+    font-size: 19px;
+}
+.fuse .count .icon {
+    width: 17px;
+    height: 17px;
+    color: var(--woad);
+}
+.fuse.low .count .num {
+    color: var(--crimson);
+}
+
+/* ==== Game: ledgers ================================================================================ */
+
+.ledger {
+    position: absolute;
+    inset: var(--dragon-ledger);
+    /* as tall as its rows */
+    bottom: auto;
+    padding: 11px 14px 12px;
+    pointer-events: auto;
+}
+.ledger-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+.ledger-head .wax {
+    --size: 34px;
+}
+.ledger-title {
+    flex: 1;
+    margin: 0;
+    font: 400 18px "Almendra SC", serif;
+    color: var(--crimson-deep);
+}
+.ledger.dwarves .ledger-title {
+    color: var(--woad-deep);
+}
+.ledger.dwarves {
+    inset: var(--dwarf-ledger);
+    bottom: auto;
+}
+/* a count with its meaning shown by an icon: wounds left, health left */
+.ledger-head .tally {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 21px;
+    line-height: 1;
+    color: var(--crimson-deep);
+}
+/* the same blood drop as a wound, a little larger */
+.ledger-head .tally .slot {
+    width: 14px;
+    height: 14px;
+    margin-left: 4px;
+}
+.ledger-head .tally.woad {
+    color: var(--woad-deep);
+}
+/* every row keeps the same border and margins in every state, so marking a row (a wound
+   placed, a row picked) never moves the rows below it */
+.lrow {
+    display: grid;
+    grid-template-columns: 22px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    width: calc(100% + 12px);
+    min-height: 30px;
+    margin: 0 -6px;
+    padding: 0 6px;
+    border: 0;
+    border-top: 1px dashed var(--rule);
+    border-radius: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
+}
+.ruled + .lrow {
+    border-top-color: transparent;
+}
+.lrow > .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--ink-2);
+}
+.lrow .wax {
+    --size: 23px;
+    font-size: 11px;
+}
+.lrow .name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.lrow .slots {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding-top: 3px;
+}
+.lrow .slots .icon {
+    width: 17px;
+    height: 17px;
+}
+/* a wound space: an inked blood drop; a wound fills it with blood */
+.slot {
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border: 1.5px solid rgba(91, 68, 41, 0.6);
+    border-radius: 0 50% 50% 50%;
+    transform: rotate(45deg);
+}
+.slot.wound,
+.slot.ghost {
+    border-color: #5a0a0e;
+    background: radial-gradient(circle at 60% 60%, #ff8a7a 0%, #d02a2e 30%, var(--blood) 62%, #5a0a0e 100%);
+}
+.slot.wound.new {
+    animation: drop-fall 0.45s var(--ease-settle) both;
+}
+@keyframes drop-fall {
+    from {
+        transform: translateY(-10px) rotate(45deg) scale(1.5);
+        opacity: 0;
+    }
+    60% {
+        transform: rotate(45deg) scale(0.9);
+        opacity: 1;
+    }
+}
+/* a wound an attack would deal: a see-through drop that pulses, and never looks like one that is there */
+.slot.ghost {
+    opacity: 0.65;
+    animation: ghost 1.1s ease-in-out infinite;
+}
+@keyframes ghost {
+    50% {
+        opacity: 0.2;
+    }
+}
+.lrow.losing > .icon,
+.lrow.losing .name {
+    color: var(--crimson);
+}
+.lrow.losing .name {
+    text-decoration: line-through dashed 1.5px var(--crimson);
+}
+.lrow.lost,
+.lrow.down {
+    opacity: 0.45;
+}
+.lrow.lost .name,
+.lrow.down .name {
+    text-decoration: line-through 2px var(--crimson);
+}
+
+.lrow.netted {
+    color: var(--woad-deep);
+}
+.lrow.netted .slots {
+    opacity: 0.6;
+}
+/* Fury: a gold lightning chip by the Warden, struck through once used */
+.fury-chip {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgba(214, 166, 70, 0.35);
+    color: #5a3e0c;
+}
+.fury-chip .icon {
+    width: 13px;
+    height: 13px;
+}
+.fury-chip.used {
+    background: none;
+    color: var(--ink-3);
+    opacity: 0.6;
+}
+
+/* the timer, the rows of the ledgers, the orbs and the hand count say what they mean when tapped (Readout in view/parts.jsx) */
+[data-readout] {
+    cursor: help;
+}
+
+/* the last moves: plain text over the board, like a game's chat; older lines fade. A tap
+   opens them all */
+.game .log {
+    position: absolute;
+    inset: var(--log);
+    /* the latest move at the bottom, as in a chat */
+    top: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 14px;
+    line-height: 1.38;
+    text-align: left;
+    color: #f3e6c8;
+    /* dark enough for sunlit scree and for lightning behind it */
+    text-shadow:
+        0 1px 2px rgba(10, 6, 2, 0.95),
+        0 0 3px rgba(10, 6, 2, 0.95),
+        0 0 5px rgba(10, 6, 2, 0.9),
+        0 0 9px rgba(10, 6, 2, 0.9),
+        0 0 16px rgba(10, 6, 2, 0.85);
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+.log .line {
+    display: block;
+    padding-left: 14px;
+    text-indent: -14px;
+}
+/* only the letters fade: their shadow has to stay as dark */
+.log .line:not(:last-child) {
+    color: rgba(243, 230, 200, 0.82);
+}
+.log .mover {
+    display: inline-block;
+    max-width: 11em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-indent: 0;
+    vertical-align: bottom;
+}
+.log .line::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--crimson-hi);
+}
+.log .line:not(:last-child)::before {
+    opacity: 0.75;
+}
+.log .line.side-1::before {
+    background: var(--woad-hi);
+}
+
+/* the sheets of moves, over everything on the game screen; a tap outside puts them away */
+.game .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
+    background: rgba(18, 12, 8, 0.45);
+}
+.move-sheet {
+    display: flex;
+    flex-direction: column;
+    width: min(440px, 100%);
+    max-height: min(70vh, 100%);
+    padding: 14px 16px 16px;
+}
+.move-sheet header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.move-sheet h3 {
+    margin: 0;
+    font: 400 21px "Almendra SC", serif;
+    color: var(--crimson-deep);
+}
+.move-sheet ol {
+    min-height: 0;
+    margin: 8px 0 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+}
+.move-sheet li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 2px;
+    font-size: 15px;
+    line-height: 1.25;
+}
+.move-sheet li .wax {
+    --size: 22px;
+}
+.move-sheet li.turn {
+    margin-top: 4px;
+    font: 400 13px "Almendra SC", serif;
+    color: var(--ink-2);
+}
+.move-sheet li.turn::before,
+.move-sheet li.turn::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--rule);
+}
+.move-sheet.since .btn {
+    flex: none;
+    align-self: center;
+    margin-top: 12px;
+}
+
+/* the actions left this turn: two ember orbs on a paper tab, a third on top with Fury */
+.game .actions {
+    position: absolute;
+    inset: var(--actions);
+    width: fit-content;
+    height: fit-content;
+    /* at the bottom of its area, on the left */
+    margin: auto auto 0 0;
+    /* one column per orb, so a single orb sits in the middle; with three, two rows */
+    display: grid;
+    grid-auto-flow: column;
+    justify-items: center;
+    gap: 6px 8px;
+    padding: 10px 12px;
+    --paper-radius: 24px;
+}
+.actions.three {
+    grid-auto-flow: row;
+    grid-template-columns: auto auto;
+}
+.actions .orb {
+    --size: 32px;
+}
+.actions.three .orb:first-child {
+    grid-column: 1 / span 2;
+}
+.actions.theirs .orb:not(.spent) {
+    filter: saturate(0.6) brightness(0.9);
+}
+
+/* ==== The rail ======================================================================================= */
+
+/* what the player is asked, what the game has to say, and the buttons that answer: always in the same place
+   beside the board, so nothing here covers a hex. Only a decision that takes no tap on the board comes to the
+   middle of a large screen (.deciding in decisions.css) */
+.game .rail {
+    position: absolute;
+    inset: var(--rail);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+.rail > * {
+    pointer-events: auto;
+}
+/* the rail itself lets taps through to the board; "#app > section > *" would catch them */
+#app > section.game > .rail,
+.rail .words {
+    pointer-events: none;
+}
+/* the prompt, and in its place for a few seconds what the game has to say, right above the buttons. The room for
+   three lines is always there, so that few sentences are long enough to move the buttons */
+.rail .words {
+    display: grid;
+    align-content: end;
+    justify-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 74px;
+    color: var(--paper-0);
+    font-size: 16px;
+    line-height: 1.3;
+    text-align: center;
+}
+.rail:not(.asks) .words {
+    min-height: 0;
+}
+.rail :is(.prompt, .notice) {
+    grid-area: 1 / 1;
+    align-self: end;
+}
+.rail :is(.prompt, .notice) {
+    max-width: 100%;
+    padding: 6px 14px;
+    border-radius: 8px;
+    text-wrap: balance;
+}
+.rail .prompt {
+    background: rgba(16, 12, 9, 0.72);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.rail.warned .prompt {
+    visibility: hidden;
+}
+.rail .prompt .title {
+    font: 400 19px/1.15 "Almendra SC", serif;
+    /* the crimson of the paper is too dark to read on this label */
+    color: #ff9a6a;
+}
+/* what the game teaches now: under everything else, so that it moves no button when it comes or goes. Its own two
+   buttons stand below its sentence */
+.rail .lesson {
+    position: relative;
+    order: 1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    max-width: 100%;
+    padding: 8px 6px 0 14px;
+    border-radius: 8px;
+    background: rgba(16, 12, 9, 0.8);
+    box-shadow:
+        0 0 0 1px rgba(214, 166, 70, 0.55),
+        0 4px 14px rgba(0, 0, 0, 0.35);
+    color: var(--paper-1);
+    font-size: 16px;
+    line-height: 1.3;
+    animation: slip-in 0.4s var(--ease-paper) both;
+}
+.lesson p {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-right: 6px;
+    text-wrap: pretty;
+}
+.lesson button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--gilt-hi);
+    font: inherit;
+    cursor: pointer;
+}
+.lesson .more {
+    justify-self: start;
+    text-align: left;
+}
+.lesson .more span,
+.lesson .more-word {
+    text-decoration: underline 1px;
+    text-underline-offset: 3px;
+}
+.lesson button:hover {
+    color: var(--paper-0);
+}
+/* in a strip the word stands at the end of the sentence, and all of it is the button (see below) */
+.lesson .more-word {
+    display: none;
+    color: var(--gilt-hi);
+}
+.lesson .close .icon {
+    width: 16px;
+    height: 16px;
+}
+/* what the prompt says, for where the lesson takes its place (see below) */
+.lesson .cue {
+    display: none;
+}
+.rail.attacked .lesson .cue {
+    /* as the title of the prompt */
+    font-family: "Almendra SC", serif;
+    color: #ff9a6a;
+}
+/* while there is no room for both, it takes the place of the prompt, but never that of a button */
+@media (max-height: 699px) {
+    .rail.teaches:has(.buttons):not(.warned) .words,
+    .rail.teaches.warned .lesson {
+        display: none;
+    }
+    .rail.teaches:has(.buttons) .lesson {
+        order: 0;
+    }
+    .rail:has(.buttons) .lesson .cue {
+        display: inline;
+    }
+}
+/* the hits of an attack leave no room for both but in a tall window. In a low one there is none for the tip's own
+   buttons either: it goes when the attack is answered */
+@media (max-height: 899px) {
+    .rail.attacked.teaches:not(.warned) .words,
+    .rail.attacked.warned .lesson {
+        display: none;
+    }
+    .rail.attacked .lesson {
+        order: 0;
+    }
+    .rail.attacked .lesson .cue {
+        display: inline;
+    }
+}
+@media (max-height: 699px) {
+    .rail.attacked .lesson {
+        padding-block: 3px;
+        button {
+            display: none;
+        }
+    }
+}
+/* why the other use of the picked card is out */
+.rail .prompt .note {
+    margin-top: 3px;
+    color: #e2cfa4;
+}
+/* e.g. why a greyed card cannot be played */
+.rail .notice {
+    background: rgba(16, 12, 9, 0.86);
+    box-shadow:
+        0 0 0 1px rgba(200, 69, 47, 0.55),
+        0 6px 18px rgba(0, 0, 0, 0.45);
+    animation:
+        notice-in 0.25s var(--ease-settle) both,
+        notice-shake 0.4s 0.1s,
+        notice-out 0.4s var(--stays) forwards;
+}
+/* a question, or what a readout means: nothing is wrong */
+.rail .notice.calm {
+    box-shadow:
+        0 0 0 1px rgba(255, 211, 110, 0.4),
+        0 6px 18px rgba(0, 0, 0, 0.45);
+    animation:
+        notice-in 0.25s var(--ease-settle) both,
+        notice-out 0.4s var(--stays) forwards;
+}
+/* On a large screen it stands in the middle, right above the hand, where the player looks, and lets taps through. In the
+   panel in the middle it takes the prompt's place (.deciding in decisions.css), and over a result it stays at the side */
+:where([data-shape="wide"], [data-shape="square"]) .game:not(:has(.ending)) > .rail:not(.deciding) {
+    .notice {
+        position: fixed;
+        inset: auto 0 calc(var(--cw) * 1.4 + 46px + var(--safe-bottom));
+        z-index: 5;
+        width: fit-content;
+        max-width: min(560px, calc(100vw - 24px));
+        margin-inline: auto;
+        padding: 10px 20px;
+        font-size: 18px;
+    }
+    /* so the prompt can stay where it is */
+    &.warned .prompt {
+        visibility: visible;
+    }
+}
+/* above the uses of a picked card, which stand on it */
+:where([data-shape="wide"], [data-shape="square"]) .game:has(.card.sel .choice) > .rail:not(.deciding) .notice {
+    margin-bottom: 84px;
+}
+@keyframes notice-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+    }
+}
+@keyframes notice-shake {
+    25% {
+        transform: translateX(-5px);
+    }
+    60% {
+        transform: translateX(4px);
+    }
+}
+@keyframes notice-out {
+    to {
+        opacity: 0;
+    }
+}
+.rail .btn {
+    min-height: 44px;
+}
+/* it does nothing now, and says why when tapped */
+.game .btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    filter: grayscale(0.85) brightness(0.72);
+}
+.rail .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    animation: slip-in 0.5s var(--ease-paper) both;
+}
+@keyframes slip-in {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}
+
+/* Fury is a rare extra: a small chip just right of the action orbs, which it adds to */
+.actions .btn.fury {
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    translate: 0 -50%;
+    min-height: 44px;
+    gap: 5px;
+    padding: 0 10px 0 5px;
+    font-size: 15px;
+}
+.btn.fury .orb {
+    --size: 18px;
+}
+
+/* ==== Small and narrow screens ======================================================================= */
+
+@media (max-width: 839px) {
+    /* the tools fold into a column under the three-dot button */
+    .tools .more {
+        display: inline-grid;
+    }
+    .tools .tool-list {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 8px);
+        z-index: 20;
+        display: none;
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px;
+        border-radius: 26px;
+        background: rgba(16, 12, 9, 0.82);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    }
+    .tools.open .tool-list {
+        display: flex;
+    }
+    /* in the menu every token is a pill with its words */
+    .tools .tool-list .token-btn {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        width: auto;
+        padding: 0 14px 0 9px;
+        border-radius: 999px;
+        font-size: 15px;
+    }
+    .tools .tool-list .token-btn .icon {
+        width: 20px;
+        height: 20px;
+    }
+    .tools .tool-list .token-btn:hover {
+        transform: none;
+    }
+    .tools .tool-list .token-btn .label {
+        display: block;
+        position: static;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        color: inherit;
+    }
+    .tools .tool-list .token-btn.off::after {
+        left: 5px;
+        top: 50%;
+        margin-top: -1px;
+    }
+}
+
+:where([data-shape="tall"], [data-shape="square"]) {
+    .topbar .players {
+        gap: 6px;
+    }
+    .player-tag .who {
+        max-width: none;
+        min-width: 0;
+    }
+    .player-tag {
+        gap: 5px;
+        padding: 3px 8px 4px 4px;
+        font-size: 14px;
+    }
+    .player-tag .wax {
+        --size: 24px;
+    }
+    .fuse .end {
+        --size: 30px;
+    }
+    /* each ledger lays its rows out in two columns, so it is half as tall */
+    .ledger {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 6px;
+        padding: 4px 6px 6px;
+    }
+    .ledger-head,
+    .ledger .ruled {
+        grid-column: 1 / -1;
+    }
+    .ledger .lrow {
+        width: auto;
+        margin: 0;
+        padding: 0;
+    }
+    /* the second row sits beside the first, under the rule too */
+    .ruled + .lrow + .lrow {
+        border-top-color: transparent;
+    }
+    .ledger-head .tally {
+        font-size: 17px;
+    }
+    .ledger-head .tally .slot {
+        width: 11px;
+        height: 11px;
+    }
+    .ledger-title {
+        font-size: 14px;
+    }
+    .ledger-head .wax {
+        --size: 20px;
+    }
+    .lrow {
+        grid-template-columns: 14px auto;
+        justify-content: start;
+        min-height: 20px;
+        gap: 4px;
+    }
+    .lrow .name {
+        display: none;
+    }
+    .lrow > .icon {
+        width: 14px;
+        height: 14px;
+    }
+    .lrow .wax {
+        --size: 14px;
+        font-size: 8px;
+    }
+    .slot {
+        width: 8px;
+        height: 8px;
+        border-width: 1.2px;
+    }
+    .lrow .slots {
+        gap: 3px;
+        padding-top: 2px;
+    }
+    /* the net has no row of its own, which would make the sheet taller: it shows beside the dragon's name */
+    .ledger .lrow.netted {
+        position: absolute;
+        top: 4px;
+        right: 48px;
+        display: flex;
+        border: 0;
+        font-size: 13px;
+    }
+    .lrow.netted .name {
+        display: block;
+    }
+    .lrow.netted .slots {
+        display: none;
+    }
+    /* a little larger than the orbs in the cards' corners; in the middle of their area, as Fury beside them is taller */
+    .game .actions {
+        margin: auto auto auto 0;
+        gap: 4px 5px;
+        padding: 5px 7px;
+        --paper-radius: 16px;
+    }
+    .actions .orb {
+        --size: 18px;
+    }
+    .actions .btn.fury {
+        padding: 0 8px 0 4px;
+        font-size: 13px;
+    }
+    .btn.fury .orb {
+        --size: 16px;
+    }
+    .rail .words {
+        font-size: 13px;
+        line-height: 1.2;
+    }
+    .rail :is(.prompt, .notice) {
+        padding: 4px 8px;
+    }
+    .rail .lesson {
+        padding: 5px 0 0 8px;
+        font-size: 13px;
+        line-height: 1.2;
+    }
+    /* on one line in the narrowest column */
+    .rail .prompt .title {
+        font-size: 14px;
+    }
+    .rail .btn {
+        padding: 0 12px;
+        font-size: 15px;
+        line-height: 1.1;
+    }
+}
+
+/* the names of the areas and the dwarves, where the small ledgers have the room */
+@media (min-width: 700px) {
+    :where([data-shape="tall"], [data-shape="square"]) {
+        .ledger .lrow {
+            grid-template-columns: 14px 5em auto;
+            font-size: 14px;
+        }
+        .lrow .name {
+            display: flex;
+        }
+        .ledger .fury-chip {
+            display: none;
+        }
+    }
+}
+@media (min-width: 840px) {
+    :where([data-shape="tall"], [data-shape="square"]) {
+        .rail :is(.words, .lesson) {
+            font-size: 15px;
+        }
+        .rail .prompt .title {
+            font-size: 17px;
+        }
+    }
+}
+/* Make room for the row names without pushing the dwarves sideways on narrow phones. */
+@media (max-width: 400px) {
+    .lrow.netted .name {
+        display: none;
+    }
+}
+@media (max-width: 360px) {
+    .lrow .slots {
+        gap: 2px;
+    }
+    .lrow .slot {
+        width: 7px;
+        height: 7px;
+    }
+}
+
+:where([data-shape="square"]) {
+    /* narrow columns on either side of the board */
+    .game .rail {
+        gap: 8px;
+    }
+    .rail .words {
+        min-height: 72px;
+    }
+    .rail .buttons {
+        gap: 6px;
+    }
+    .rail .btn {
+        gap: 5px;
+        max-width: 100%;
+        padding: 0 8px;
+        white-space: normal;
+    }
+    .rail .btn .orb {
+        --size: 16px;
+    }
+    .rail .btn .orb + .orb {
+        margin-left: -9px;
+    }
+    .game .log {
+        font-size: 13px;
+        line-height: 1.3;
+    }
+}
+
+/* only the latest move, on one line */
+:where([data-shape="tall"], [data-shape="short"]) {
+    .log .line {
+        padding: 2px 10px;
+        border-radius: 8px;
+        background: rgba(16, 12, 9, 0.72);
+        font-size: 13px;
+        line-height: 18px;
+        text-indent: 0;
+    }
+    .log .line:not(:last-child) {
+        display: none;
+    }
+    .log .line:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+/* the rail is a strip across the screen: the prompt, and its buttons beside it. The latest move has
+   the strip while nothing is asked */
+:where([data-shape="tall"]) {
+    .game .rail {
+        flex-direction: row;
+        justify-content: center;
+        gap: 8px;
+    }
+    .rail .words {
+        flex: 0 1 auto;
+        width: auto;
+        min-height: 0;
+    }
+    /* a line of the rail lies close under the ledgers */
+    .ledger {
+        padding-bottom: 4px;
+    }
+    .ledger .lrow {
+        min-height: 19px;
+    }
+    /* at most three lines have room */
+    .rail .notice.long {
+        padding-block: 2px;
+        font-size: 12px;
+        line-height: 1.15;
+    }
+    .rail .prompt :is(.title, .text, .note) {
+        display: inline;
+    }
+    .rail .prompt .note::before {
+        content: " ";
+    }
+    .rail .prompt .title::after {
+        content: " ";
+    }
+    .rail .buttons {
+        flex: none;
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+    /* its line stands right above the rail's words, with a finger's height around it */
+    .game .log {
+        inset: var(--rail);
+        width: fit-content;
+        max-width: 100%;
+        height: fit-content;
+        margin: auto auto 12px;
+        padding: 10px 0 12px;
+    }
+    .rail:is(.asks, .teaches) ~ .log {
+        visibility: hidden;
+    }
+    /* below that move, while the other side plays */
+    .rail:not(.asks) {
+        align-items: flex-end;
+    }
+}
+
+/* a strip: the lesson stands beside the buttons in the prompt's place, or under the prompt while there are none */
+:where([data-shape="tall"], [data-shape="short"]) {
+    .rail.teaches:not(.warned) .words,
+    .rail.teaches.warned .lesson {
+        display: none;
+    }
+    .rail.teaches:not(.asks) {
+        flex-flow: column;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0;
+        .words {
+            display: grid;
+            margin-bottom: 4px;
+        }
+        .prompt {
+            padding-block: 0;
+        }
+    }
+    .rail.asks .lesson .cue {
+        display: inline;
+    }
+    .rail .lesson {
+        order: 0;
+        grid-template-columns: 1fr 44px;
+        align-items: center;
+        max-width: 440px;
+        padding: 0 0 0 8px;
+    }
+    .lesson p {
+        grid-column: 1;
+        padding: 2px 0;
+    }
+    .lesson .more-word {
+        display: inline;
+    }
+    /* the words of the button say enough, and leave more room for the sentence */
+    .rail.teaches:not(.warned) .buttons .icon {
+        display: none;
+    }
+    .lesson .more {
+        position: absolute;
+        inset: 0 44px 0 0;
+        span {
+            visibility: hidden;
+        }
+    }
+    /* two lines of text are lower than a finger: the buttons reach over their edges, where nothing takes taps */
+    .rail.teaches:not(.asks) .lesson {
+        .close {
+            margin-block: -5px;
+        }
+        .more {
+            inset-block: -5px;
+        }
+    }
+    .rail.attacked .lesson {
+        grid-column: 1 / -1;
+        display: block;
+        height: 14px;
+        padding: 0 8px;
+        border-radius: 5px;
+        box-shadow: none;
+        line-height: 14px;
+        white-space: nowrap;
+    }
+    .rail.attacked .lesson p {
+        padding: 0;
+    }
+    .rail.attacked .lesson :is(button, .more-word) {
+        display: none;
+    }
+}
+:where([data-shape="short"]) {
+    /* the rail lies over the board here: one box is enough, and it lets taps through to the hexes. Its buttons stand at
+       its right end, beside them */
+    .rail.teaches:not(.asks, .warned) .words {
+        display: none;
+    }
+    .game .rail .lesson {
+        width: 440px;
+        grid-template-columns: 1fr 44px 44px;
+        pointer-events: none;
+    }
+    .lesson button {
+        pointer-events: auto;
+    }
+    .lesson .more-word {
+        display: none;
+    }
+    /* beside the board, where the rail is while the player picks a target, there is room for the sentence only */
+    .game .rail.aiming .lesson {
+        width: auto;
+        max-width: 100%;
+        grid-template-columns: 1fr;
+        padding-right: 8px;
+        font-size: 13px;
+        line-height: 1.2;
+        button {
+            display: none;
+        }
+    }
+    .rail.teaches .lesson .more {
+        position: static;
+        margin-block: -5px;
+        span {
+            visibility: visible;
+        }
+    }
+    /* the board begins right under the timer's bar */
+    #app > section.game > .fuse {
+        pointer-events: none;
+    }
+    .game .rail {
+        /* a picked card at the right end reaches up to its buttons */
+        z-index: 2;
+        gap: 6px;
+    }
+    /* the hand lies over the rail unless it makes way for a pick: then the rail stands above it, over the board */
+    .game .rail:not(.aiming) {
+        inset: auto 150px calc(var(--cw) * 1.4 + 24px + var(--safe-bottom));
+        flex-flow: row wrap;
+        justify-content: center;
+    }
+}
+/* on a small phone on its side the ledgers leave the middle to the board */
+@media (max-width: 800px) {
+    :where([data-shape="short"]) {
+        .ledger {
+            padding: 9px 9px 10px;
+        }
+        .ledger .slots {
+            gap: 3px;
+        }
+        .ledger .fury-chip {
+            display: none;
+        }
+    }
+}

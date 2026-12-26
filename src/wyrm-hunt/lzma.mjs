@@ -23,146 +23,297 @@ export function encodeLzma(bytes) {
 
 /**
  * Decodes a stream from encodeLzma back into `length` bytes. `input` may go on after the stream.
+ * Throws if the stream is damaged in a way that shows; the loader's checksum finds the rest.
  *
  * The widget's loader embeds this function's source, so it uses nothing from outside its body.
+ *
+ * The page runs this once, over a million bytes, while the player waits, so it is written for
+ * speed on a phone:
+ * - Reading a bit is written out in each of the four places that do it. As a function it would
+ *   have to share `range` and `code` with its callers, and the engine allocates memory for each
+ *   32-bit number that functions share.
+ * - Only what is read most often has a place of its own. One loop reads all parts of a match, so
+ *   the engine has soon seen every kind of number there. Code that runs rarely would surprise it
+ *   later, and it would throw its optimised code away.
+ * - decodeBlock decodes a few kilobytes per call, because the engine switches to faster code best
+ *   between calls. Inside one long loop it would keep treating the numbers as values of any type.
  *
  * @param {Uint8Array} input
  * @param {number} length
  * @returns {Uint8Array}
  */
 export function decodeLzma(input, length) {
+    const BLOCK = 4096;
     const output = new Uint8Array(length);
-    let written = 0;
 
-    // the range decoder: each bit is read with an 11-bit chance of being 0, which then adapts
-    let position = 5;
-    let range = 0xffffffff;
-    let code = ((input[1] << 24) | (input[2] << 16) | (input[3] << 8) | input[4]) >>> 0;
-    const chances = (count) => new Uint16Array(count).fill(1024);
-    const readBit = (table, index) => {
-        const chance = table[index];
-        const bound = (range >>> 11) * chance;
-        let bit;
-        if (code < bound) {
-            range = bound;
-            table[index] = chance + ((2048 - chance) >> 5);
-            bit = 0;
-        } else {
-            range -= bound;
-            code -= bound;
-            table[index] = chance - (chance >> 5);
-            bit = 1;
-        }
-        if (range < 0x1000000) {
-            range = (range << 8) >>> 0;
-            code = ((code << 8) | input[position++]) >>> 0;
-        }
-        return bit;
-    };
-    /** A number of `bits` bits, highest first; each bit's chance depends on those before it. */
-    const readTree = (table, offset, bits) => {
+    // The chance of being 0, of 2048, for each kind of bit; it adapts with every bit read. A number
+    // of several bits has a tree of chances, where each bit's chance depends on those before it:
+    // `node` starts at 1 and takes in the bits, and the tree's first entry is unused. The tables:
+    //      0  is it a match? by state and position modulo 4
+    //     48  has the match a new distance (0) or a repeated one? by state
+    //     60  is it not the last distance? then not the 2nd last? not the 3rd last? each by state
+    //     96  is a match at the last distance longer than one byte? by state and position modulo 4
+    //    144  lengths of matches with a new distance: two bits choose the range, then come the
+    //         ranges' trees, of 3 and 3 bits (by position modulo 4) and of 8 bits
+    //    466  the same for repeated distances
+    //    788  the distance's slot, a tree of 6 bits, by length
+    //   1044  the low bits of near distances, by slot
+    //   1172  the lowest 4 bits of far distances
+    //   1188  literal bytes: 3 trees of 8 bits, by the top 3 bits of the byte before
+    const chances = new Uint16Array(1188 + 8 * 0x300).fill(1024);
+
+    // what decodeBlock keeps between calls; numbers from a typed array need no checks of their type
+    const saved = new Int32Array(10);
+    saved[0] = 5;
+    saved[1] = -1;
+    saved[2] = (input[1] << 24) | (input[2] << 16) | (input[3] << 8) | input[4];
+
+    const decodeBlock = () => {
+        let position = saved[0];
+        // the range decoder's numbers are unsigned, but the engine is fastest with signed ones, so
+        // they are stored as signed and `>>>` reads them
+        let range = saved[1];
+        let code = saved[2];
+        let written = saved[3];
+        // sums up the last few steps (literal, match, repeat)
+        let state = saved[4];
+        // the last four distances, each less 1
+        let d0 = saved[5];
+        let d1 = saved[6];
+        let d2 = saved[7];
+        let d3 = saved[8];
+        let previous = saved[9];
+
+        let at = 0;
+        let chance = 0;
+        let bound = 0;
         let node = 1;
-        for (let i = 0; i < bits; i++) node = (node << 1) | readBit(table, offset + node);
-        return node - (1 << bits);
-    };
-    /** The same, lowest bit first. */
-    const readReverseTree = (table, offset, bits) => {
-        let node = 1;
-        let value = 0;
-        for (let i = 0; i < bits; i++) {
-            const bit = readBit(table, offset + node);
-            node = (node << 1) | bit;
-            value |= bit << i;
-        }
-        return value;
-    };
-    /** `count` bits that are 0 or 1 equally often. */
-    const readPlainBits = (count) => {
-        let value = 0;
-        for (let i = 0; i < count; i++) {
-            range >>>= 1;
-            const bit = code >= range ? 1 : 0;
-            if (bit) code -= range;
-            value = (value << 1) | bit;
-            if (range < 0x1000000) {
-                range = (range << 8) >>> 0;
-                code = ((code << 8) | input[position++]) >>> 0;
+        const stop = Math.min(length, written + BLOCK);
+        while (written < stop) {
+            const place = written & 3;
+            let isLiteral = false;
+            at = 4 * state + place;
+            chance = chances[at];
+            bound = Math.imul(range >>> 11, chance);
+            if (code >>> 0 < bound >>> 0) {
+                range = bound;
+                chances[at] = chance + ((2048 - chance) >> 5);
+                isLiteral = true;
+            } else {
+                range = (range - bound) | 0;
+                code = (code - bound) | 0;
+                chances[at] = chance - (chance >> 5);
             }
-        }
-        return value;
-    };
-
-    // the chances of a match, and of lengths, also depend on the position modulo 4
-    const isMatch = chances(12 * 4);
-    const isRepeat = chances(12);
-    const isRepeat0 = chances(12);
-    const isRepeat0Long = chances(12 * 4);
-    const isRepeat1 = chances(12);
-    const isRepeat2 = chances(12);
-    const literals = chances(8 * 0x300);
-    const slots = chances(4 * 64);
-    const nearDistances = chances(128);
-    const farDistances = chances(16);
-    // a length's table: [0] and [1] choose the range, then come the ranges' trees of 3, 3 and 8 bits
-    const matchLengths = chances(2 + 4 * 8 + 4 * 8 + 256);
-    const repeatLengths = chances(2 + 4 * 8 + 4 * 8 + 256);
-    const readLength = (table, place) => {
-        if (!readBit(table, 0)) return 2 + readTree(table, 2 + 8 * place, 3);
-        if (!readBit(table, 1)) return 10 + readTree(table, 34 + 8 * place, 3);
-        return 18 + readTree(table, 66, 8);
-    };
-    const readDistance = (matchLength) => {
-        const slot = readTree(slots, 64 * Math.min(matchLength - 2, 3), 6);
-        if (slot < 4) return slot;
-        const bits = (slot >> 1) - 1;
-        const base = (2 | (slot & 1)) << bits;
-        if (slot < 14) return base + readReverseTree(nearDistances, base - slot, bits);
-        return base + (readPlainBits(bits - 4) << 4) + readReverseTree(farDistances, 0, 4);
-    };
-
-    // `state` sums up the last few steps (literal, match, repeat); `distances` holds the last four
-    let state = 0;
-    let [d0, d1, d2, d3] = [0, 0, 0, 0];
-    while (written < length) {
-        const place = written & 3;
-        if (!readBit(isMatch, 4 * state + place)) {
-            const table = 0x300 * ((written ? output[written - 1] : 0) >> 5);
-            let node = 1;
-            // after a match, the byte that would have continued it predicts this one
-            if (state >= 7) {
-                let expected = output[written - d0 - 1];
+            if (range >>> 24 === 0) {
+                range <<= 8;
+                code = (code << 8) | input[position++];
+            }
+            if (isLiteral) {
+                const table = 1188 + 0x300 * (previous >> 5);
+                node = 1;
+                // after a match, the byte that would have continued it predicts this one, until a bit differs
+                if (state >= 7) {
+                    let expected = output[written - d0 - 1];
+                    let expectedBit = 0;
+                    do {
+                        expectedBit = (expected >> 7) & 1;
+                        expected <<= 1;
+                        at = table + ((1 + expectedBit) << 8) + node;
+                        chance = chances[at];
+                        bound = Math.imul(range >>> 11, chance);
+                        if (code >>> 0 < bound >>> 0) {
+                            range = bound;
+                            chances[at] = chance + ((2048 - chance) >> 5);
+                            node <<= 1;
+                        } else {
+                            range = (range - bound) | 0;
+                            code = (code - bound) | 0;
+                            chances[at] = chance - (chance >> 5);
+                            node = (node << 1) | 1;
+                        }
+                        if (range >>> 24 === 0) {
+                            range <<= 8;
+                            code = (code << 8) | input[position++];
+                        }
+                    } while (node < 0x100 && expectedBit === (node & 1));
+                }
                 while (node < 0x100) {
-                    const expectedBit = (expected >> 7) & 1;
-                    expected <<= 1;
-                    const bit = readBit(literals, table + ((1 + expectedBit) << 8) + node);
-                    node = (node << 1) | bit;
-                    if (bit !== expectedBit) break;
+                    at = table + node;
+                    chance = chances[at];
+                    bound = Math.imul(range >>> 11, chance);
+                    if (code >>> 0 < bound >>> 0) {
+                        range = bound;
+                        chances[at] = chance + ((2048 - chance) >> 5);
+                        node <<= 1;
+                    } else {
+                        range = (range - bound) | 0;
+                        code = (code - bound) | 0;
+                        chances[at] = chance - (chance >> 5);
+                        node = (node << 1) | 1;
+                    }
+                    if (range >>> 24 === 0) {
+                        range <<= 8;
+                        code = (code << 8) | input[position++];
+                    }
+                }
+                previous = node & 0xff;
+                output[written++] = previous;
+                state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
+                continue;
+            }
+
+            // A match: each turn reads one tree, and `step` says which. A single bit is a tree too.
+            let step = 0;
+            let tree = 47 + state;
+            let limit = 2;
+            let lengths = 144;
+            let which = 0;
+            let count = 0;
+            while (step >= 0) {
+                node = 1;
+                do {
+                    at = tree + node;
+                    chance = chances[at];
+                    bound = Math.imul(range >>> 11, chance);
+                    if (code >>> 0 < bound >>> 0) {
+                        range = bound;
+                        chances[at] = chance + ((2048 - chance) >> 5);
+                        node <<= 1;
+                    } else {
+                        range = (range - bound) | 0;
+                        code = (code - bound) | 0;
+                        chances[at] = chance - (chance >> 5);
+                        node = (node << 1) | 1;
+                    }
+                    if (range >>> 24 === 0) {
+                        range <<= 8;
+                        code = (code << 8) | input[position++];
+                    }
+                } while (node < limit);
+
+                if (step === 0) {
+                    // new distance or repeated one
+                    if (node === 2) {
+                        step = 3;
+                        tree = 143;
+                    } else {
+                        step = 1;
+                        lengths = 466;
+                        tree = 59 + state;
+                    }
+                } else if (step === 1) {
+                    // which of the last four distances
+                    if (node === 3) which++;
+                    if (node === 3 && which < 3) tree += 12;
+                    else if (which === 0) {
+                        step = 2;
+                        tree = 95 + 4 * state + place;
+                    } else {
+                        const distance = which === 1 ? d1 : which === 2 ? d2 : d3;
+                        if (which === 3) d3 = d2;
+                        if (which >= 2) d2 = d1;
+                        d1 = d0;
+                        d0 = distance;
+                        which = 0;
+                        step = 3;
+                        tree = 465;
+                    }
+                } else if (step === 2) {
+                    // one byte at the last distance, or a length follows
+                    if (node === 2) {
+                        count = 1;
+                        step = -1;
+                    } else {
+                        step = 3;
+                        tree = 465;
+                    }
+                } else if (step === 3) {
+                    // the length's range
+                    if (node === 3) which++;
+                    if (node === 3 && which < 2) tree++;
+                    else {
+                        step = 4;
+                        tree = lengths + 2 + (which === 2 ? 64 : 32 * which + 8 * place);
+                        limit = which === 2 ? 256 : 8;
+                    }
+                } else if (step === 4) {
+                    // the length in its range
+                    count = node - limit + 2 + 8 * which;
+                    if (lengths === 466) step = -1;
+                    else {
+                        step = 5;
+                        d3 = d2;
+                        d2 = d1;
+                        d1 = d0;
+                        tree = 788 + 64 * (count < 6 ? count - 2 : 3);
+                        limit = 64;
+                    }
+                } else if (step === 5) {
+                    // the distance's slot: its top two bits and how many follow
+                    const slot = node - 64;
+                    if (slot < 4) {
+                        d0 = slot;
+                        step = -1;
+                    } else {
+                        let bits = (slot >> 1) - 1;
+                        d0 = (2 | (slot & 1)) << bits;
+                        tree = 1044 + d0 - slot;
+                        if (slot >= 14) {
+                            // the middle bits are 0 or 1 equally often and have no chances
+                            let value = 0;
+                            do {
+                                range >>>= 1;
+                                code = (code - range) | 0;
+                                // -1 for a 0 bit, which takes the subtraction back
+                                const mask = code >> 31;
+                                code = (code + (range & mask)) | 0;
+                                value = (value << 1) + 1 + mask;
+                                if (range >>> 24 === 0) {
+                                    range <<= 8;
+                                    code = (code << 8) | input[position++];
+                                }
+                            } while (--bits > 4);
+                            d0 += value << 4;
+                            tree = 1172;
+                        }
+                        limit = 1 << bits;
+                        step = 6;
+                    }
+                } else {
+                    // the distance's low bits, which come lowest first
+                    let low = 0;
+                    do {
+                        low = (low << 1) | (node & 1);
+                        node >>= 1;
+                    } while (node > 1);
+                    d0 += low;
+                    step = -1;
                 }
             }
-            while (node < 0x100) node = (node << 1) | readBit(literals, table + node);
-            output[written++] = node;
-            state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
-            continue;
+            state = lengths === 144 ? (state < 7 ? 7 : 10) : state < 7 ? (count === 1 ? 9 : 8) : 11;
+
+            if (d0 >>> 0 >= written || count > length - written) throw new Error("the packed data is damaged");
+            const end = written + count;
+            let from = written - d0 - 1;
+            do output[written++] = output[from++];
+            while (written < end);
+            previous = output[written - 1];
         }
 
-        let count;
-        if (!readBit(isRepeat, state)) {
-            [d3, d2, d1] = [d2, d1, d0];
-            count = readLength(matchLengths, place);
-            d0 = readDistance(count);
-            state = state < 7 ? 7 : 10;
-        } else {
-            let isSingle = false;
-            if (!readBit(isRepeat0, state)) isSingle = !readBit(isRepeat0Long, 4 * state + place);
-            else if (!readBit(isRepeat1, state)) [d0, d1] = [d1, d0];
-            else if (!readBit(isRepeat2, state)) [d0, d1, d2] = [d2, d0, d1];
-            else [d0, d1, d2, d3] = [d3, d0, d1, d2];
-            count = isSingle ? 1 : readLength(repeatLengths, place);
-            state = isSingle ? (state < 7 ? 9 : 11) : state < 7 ? 8 : 11;
-        }
+        saved[0] = position;
+        saved[1] = range;
+        saved[2] = code;
+        saved[3] = written;
+        saved[4] = state;
+        saved[5] = d0;
+        saved[6] = d1;
+        saved[7] = d2;
+        saved[8] = d3;
+        saved[9] = previous;
+    };
+    while (saved[3] < length) decodeBlock();
 
-        if (d0 >= written || count > length - written) throw new Error("the packed data is damaged");
-        for (let i = 0; i < count; i++, written++) output[written] = output[written - d0 - 1];
-    }
+    // past the input's end the decoder reads zeros
+    if (saved[0] > input.length) throw new Error("the packed data is damaged");
     return output;
 }

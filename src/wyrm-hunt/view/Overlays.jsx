@@ -1,16 +1,17 @@
-// What lies over the board for a moment or on request: the turn band, the result of a game,
+// What lies over the game screen for a moment or on request: the turn band, the result of a game,
 // and the rules.
-import { createEffect, For, Show } from "solid-js";
+import { createEffect, createMemo, For, onMount, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
-import { viewBoard } from "../ui/actions.js";
-import { closeGame } from "../ui/screens.js";
+import { rematch } from "../ui/actions.js";
+import { shownResult } from "../ui/ending.js";
+import { closeGame, curGame } from "../ui/screens.js";
 import { CARDS, KIND_NAME } from "../rules.js";
 import { ui } from "../ui/state.js";
 import { optionText } from "./cardText.js";
 import { useDialog } from "./dialog.js";
 import { Icon, Orb, Token, Wax, torn } from "./parts.jsx";
-import { PlayAgain } from "./Tray.jsx";
-import { detailCard, ending, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
+import { isOnItsWay } from "./Rail.jsx";
+import { askedPage, detailCard, rulesOpen, showCardDetail, toggleRules, turnBand, watch } from "./store.js";
 
 /** Whose turn it now is: a dark band across the board that opens, holds and fades. */
 export function TurnBand() {
@@ -31,23 +32,26 @@ export function TurnBand() {
     );
 }
 
-/** The result of a finished game, on a band across the board, with the next steps below. */
+/** The result of a finished game, on a band in the hand's place, with the next steps below: the board and the ledgers stay free. */
 export function Ending(props) {
+    const shown = createMemo(shownResult);
     return (
-        <Show when={ending()}>
+        <Show when={shown()}>
             {(result) => (
                 <div class={"ending " + (result().won ? "won" : "lost")}>
                     <div class="band">
                         <h2>{result().title}</h2>
-                        <p class="sub">{result().reason}</p>
+                        <p class="sub">
+                            <Show when={result().who}>
+                                <span class="who">{result().who}</span>{" "}
+                            </Show>
+                            {result().reason}
+                        </p>
                     </div>
                     <div class="buttons">
                         <Show when={props.canRematch}>
-                            <PlayAgain big />
+                            <PlayAgain />
                         </Show>
-                        <button type="button" class="btn big" onClick={viewBoard}>
-                            View board
-                        </button>
                         <button type="button" class="btn big" onClick={closeGame}>
                             Exit
                         </button>
@@ -55,6 +59,22 @@ export function Ending(props) {
                 </div>
             )}
         </Show>
+    );
+}
+
+/** Another game with the same players, on the same sides or swapped. */
+function PlayAgain() {
+    // an online match offers the rematch to the other player first
+    if (curGame()?.online) return <ui.online.Rematch />;
+    return (
+        <>
+            <button type="button" class="btn primary big" disabled={isOnItsWay("rematch")} onClick={() => rematch(false)}>
+                Play again
+            </button>
+            <button type="button" class="btn big" disabled={isOnItsWay("rematch")} onClick={() => rematch(true)}>
+                Swap sides
+            </button>
+        </>
     );
 }
 
@@ -67,16 +87,16 @@ const kw = (icon, text) => (
 
 /** The rules on torn pages, and the credits from the build. */
 const PAGES = [
-    ["Goal", "dragon", "", () => [<>The dwarves win when the dragon has 11 wounds.</>, <>The dragon wins when all three dwarves are dead, or when the dwarves run out of cards. The bar with the hourglass shows how many they have left.</>]],
+    ["Goal", "dragon", "", () => [<>The dwarves win when the dragon has 11 wounds.</>, <>The dragon wins when all three dwarves are dead, or when the dwarves run out of cards. The bar with the hourglass shows how many they have left.</>, <>Cards that the dwarves play, block with or discard shorten the bar. Cards that they draw don't.</>, <>The valley shows who is ahead: it burns for the dragon, and the sun breaks through for the dwarves.</>]],
     [
         "Your turn",
         "wait",
         "",
         () => [
             <>You have two actions each turn, shown as glowing orbs. The dragon has only one on its first turn.</>,
-            <>For one action you can draw two cards from your deck or play a card.</>,
+            <>For one action you can draw two cards from your deck or play a card. After the last action your turn ends by itself.</>,
             <>If you have more than six cards after an action, you discard down to six.</>,
-            <>Before the first turn, each player can swap their whole starting hand once.</>,
+            <>Before the first turn, the dwarves take their places, at least two hexes away from the dragon, and each player can swap their whole starting hand once.</>,
         ],
     ],
     [
@@ -131,6 +151,8 @@ const PAGES = [
         "",
         () => [
             <>Tap a card, then a glowing hex or dwarf. If the card can only be played in one way, tap it again to play it.</>,
+            <>Or drag a card up to its target. A plain Net may go anywhere over the board.</>,
+            <>Tap a figure, the hourglass bar, a row of wounds or the orbs, and the game tells you what they are about.</>,
             <>To see what a card does, hold a finger on it, right-click it or press I.</>,
             <>On a keyboard, use Tab and Enter for cards and buttons, the arrow keys on the board, and Escape to cancel.</>,
             <>On the 3D board, drag with one finger or the right mouse button to turn the view. Pinch or scroll to zoom.</>,
@@ -151,6 +173,8 @@ export function Rules() {
 function RulesDialog() {
     const credits = document.getElementById("credits");
     const dialog = useDialog(toggleRules);
+    let asked;
+    onMount(() => asked?.scrollIntoView());
     return (
         <section class="rules" ref={dialog} role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1">
             <header>
@@ -160,7 +184,15 @@ function RulesDialog() {
             <div class="rule-pages">
                 <For each={PAGES}>
                     {([title, icon, cls, items], n) => (
-                        <article class={"paper burnt rule-page " + cls} ref={torn("tblr", 5, 80 + n())} style={{ "animation-delay": n() * 60 + "ms" }}>
+                        <article
+                            class={"paper burnt rule-page " + cls}
+                            classList={{ asked: title === askedPage() }}
+                            ref={(el) => {
+                                torn("tblr", 5, 80 + n())(el);
+                                if (title === askedPage()) asked = el;
+                            }}
+                            style={{ "animation-delay": n() * 60 + "ms" }}
+                        >
                             <h3>
                                 <Icon name={icon} />
                                 {title}
@@ -193,7 +225,13 @@ export function CardDetail() {
     return (
         <Show when={detailCard() !== -1 && CARDS[detailCard()]}>
             {(card) => {
-                const art = ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(card().opts[0].k) : null;
+                const kind = card().opts[0].k;
+                const art = () => {
+                    watch();
+                    return ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(kind) : null;
+                };
+                // it is larger here than in the hand: the 3D board draws it anew for that, except on a phone
+                const sharpen = (e) => ui.board3d.sharpenCard?.(kind, Math.ceil(e.currentTarget.clientWidth * devicePixelRatio));
                 let pressed = false;
                 const dialog = useDialog(() => showCardDetail(-1));
                 const blocks = card().opts.map((o) => o.k === "guard" || o.k === "shield");
@@ -212,8 +250,8 @@ export function CardDetail() {
                         onClick={() => pressed && showCardDetail(-1)}
                     >
                         <div class={"sheet " + (card().side ? "dwarves" : "dragon")}>
-                            <Show when={art}>
-                                <img class="art" src={art} alt="" />
+                            <Show when={art()}>
+                                <img class="art" src={art()} alt="" onLoad={sharpen} />
                             </Show>
                             <For each={card().opts}>
                                 {(o, i) => (

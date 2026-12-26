@@ -3,11 +3,12 @@ import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { storeGet, storeSet } from "./dom.js";
 import { addMention } from "./host.js";
-import { refreshView, showLobbyNote } from "../view/store.js";
+import { refreshView, say, showLobbyNote } from "../view/store.js";
 import { nameOf } from "./members.js";
-import { sendGameEvent } from "./moves.js";
-import { mergeRematches, seatOf } from "./room.js";
-import { closeGame } from "./screens.js";
+import { dropErrands, mergeRematches, seatOf } from "./room.js";
+import { sendGameEvent } from "./room-errand.js";
+import { awaited, isOpen, opened } from "./open-game.js";
+import { closeDeleted } from "./screens.js";
 import {
     CAP_REDACT,
     deleted,
@@ -16,7 +17,6 @@ import {
     me,
     newEventGame,
     seenEvents,
-    view,
 } from "./state.js";
 
 // the game's id: a v2 genesis event id ("$...") or a v1 random id
@@ -33,7 +33,9 @@ export function dropGame(gid) {
     deleted.add(gid);
     const g = games.get(gid);
     games.delete(gid);
-    if (g && g.rematchOf) mergeRematches(g.rematchOf);
+    if (!g) return;
+    dropErrands(g);
+    if (g.rematchOf) mergeRematches(g.rematchOf);
 }
 export function cardKey(gid) {
     return "wyrmhunt.card." + me + "." + gid;
@@ -81,12 +83,15 @@ export function ingestRedaction(ev) {
             ? seatOf(g, me) !== -1
             : (gameEvents.get(gid) || []).some((e) => e.sender === me));
     const group = deleteGroup(gid);
-    const shown = view.gid;
+    const wasWanted = group.some((id) => isOpen(id) || awaited()?.gid === id);
     group.forEach(dropGame);
-    if (shown && group.indexOf(shown) !== -1) {
-        closeGame();
-        showLobbyNote(nameOf(ev.sender) + " deleted that game.", false);
-    } else if (!view.gid) refreshView();
+    group.forEach(closeDeleted);
+    if (wasWanted) {
+        const news = nameOf(ev.sender) + " deleted that game.";
+        if (opened()) say(news, { isNews: true });
+        else showLobbyNote(news);
+    }
+    if (!opened()) refreshView();
     if (wasMine && ZamWidget.hasCapability(CAP_REDACT))
         group.forEach((id) => redactMine(id, false).catch(() => {}));
 }

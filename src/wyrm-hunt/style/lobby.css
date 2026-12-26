@@ -1,0 +1,456 @@
+/* ==== Lobby ===================================================================================== */
+
+.lobby {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: max(16px, var(--safe-top)) max(18px, var(--safe-right)) max(16px, var(--safe-bottom)) max(18px, var(--safe-left));
+    background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(10, 6, 2, 0.55));
+}
+.title-banner {
+    flex: none;
+    padding: 8px 60px 11px;
+    text-align: center;
+}
+.title-banner h1 {
+    margin: 0;
+    font: 400 clamp(36px, 7vh, 58px) / 1 "Almendra SC", serif;
+    letter-spacing: 0.02em;
+    background: linear-gradient(#f9e29a, var(--gilt) 55%, #9a6a1f);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 1px 0 #5a3410) drop-shadow(0 2px 0 rgba(60, 30, 8, 0.6));
+}
+.title-banner p {
+    margin: 2px 0 0;
+    font: italic 16px "Almendra", serif;
+    color: var(--ink-2);
+}
+/* the side picker: two rounded halves filled with the art, a gold outline and glow on the
+   picked one, and the "vs" seal between them */
+.side-pick {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: min(1180px, 100%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+.side-card {
+    position: relative;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.6);
+    border-radius: 10px;
+    /* until the picture is there: its dark stone in the side's light, and the side's emblem */
+    --glow: rgba(190, 70, 35, 0.3);
+    background: radial-gradient(75% 50% at 50% 38%, var(--glow), transparent), linear-gradient(#2d2e30, #131211);
+    color: var(--paper-0);
+    text-align: left;
+    cursor: pointer;
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 230, 190, 0.1),
+        0 10px 30px rgba(0, 0, 0, 0.5);
+    transition:
+        box-shadow 0.25s,
+        border-color 0.25s;
+}
+.side-card.dwarves {
+    --glow: rgba(80, 130, 165, 0.3);
+}
+.side-card > .icon {
+    position: absolute;
+    left: 50%;
+    top: 36%;
+    width: min(38%, 190px);
+    height: auto;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    color: rgba(220, 196, 150, 0.3);
+}
+.side-card img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 35%;
+    filter: saturate(0.85) brightness(0.92);
+    transition:
+        filter 0.3s,
+        opacity 0.35s;
+}
+.side-card .text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 70px 26px 22px;
+    background: linear-gradient(transparent, rgba(10, 6, 3, 0.75) 45%, rgba(10, 6, 3, 0.92));
+}
+.side-card .name {
+    font: 400 clamp(28px, 4.5vh, 42px) / 1 "Almendra SC", serif;
+    color: #ff9a6a;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+.side-card.dwarves .name {
+    color: #a9d1ea;
+}
+.side-card .blurb {
+    max-width: 400px;
+    font-size: 17px;
+    line-height: 1.4;
+    color: var(--paper-1);
+}
+.side-card .roster {
+    display: flex;
+    gap: 7px;
+    margin-top: 2px;
+}
+.side-card .roster .wax {
+    --size: 30px;
+}
+.side-card:hover {
+    border-color: rgba(244, 216, 138, 0.6);
+}
+.side-card:hover img,
+.side-card.chosen img {
+    filter: saturate(1) brightness(1.12);
+}
+.side-card.chosen {
+    border-color: var(--gilt-hi);
+    box-shadow:
+        0 0 0 1px var(--gilt),
+        0 0 26px rgba(244, 216, 138, 0.45),
+        0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.side-card.chosen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+        inset 0 0 0 2px rgba(244, 216, 138, 0.7),
+        inset 0 0 60px rgba(244, 216, 138, 0.3);
+    pointer-events: none;
+}
+.side-pick .versus {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    z-index: 2;
+    --size: 62px;
+    font: 400 24px "Almendra SC", serif;
+}
+.side-pick .versus b {
+    font: inherit;
+}
+.lobby-ledger {
+    flex: none;
+    width: min(1180px, 100%);
+    max-height: 42vh;
+    padding: 14px 20px 12px;
+    display: flex;
+    flex-direction: column;
+}
+.lobby-ledger .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.lobby-ledger .tail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: inherit;
+    margin-left: auto;
+}
+/* a narrow desktop window keeps the buttons on one row */
+@media (min-width: 641px) and (max-width: 1200px) {
+    .lobby-ledger .bar {
+        gap: 7px;
+    }
+    .lobby-ledger .btn {
+        padding: 0 11px;
+    }
+    .lobby-ledger .btn.big {
+        padding: 0 13px;
+        font-size: 18px;
+    }
+    .lobby-ledger .seg span {
+        padding: 0 8px;
+    }
+    .lobby-ledger .check {
+        gap: 6px;
+        font-size: 15px;
+    }
+    .lobby-ledger .token-btn {
+        width: 36px;
+        height: 36px;
+    }
+}
+.lobby-ledger .note {
+    margin: 8px 0 0;
+    scroll-margin-bottom: 12px;
+    font-size: 15px;
+    color: var(--ink-2);
+}
+.lobby-ledger .note.err {
+    color: var(--crimson);
+}
+.lobby-ledger .lists {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 6px 26px;
+    margin-top: 10px;
+    min-height: 0;
+    overflow-y: auto;
+}
+.lobby-ledger h2 {
+    margin: 0 0 2px;
+    font: 400 15px "Almendra SC", serif;
+    letter-spacing: 0.06em;
+    color: var(--crimson-deep);
+}
+.lobby-ledger ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.entry {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 5px 6px;
+    border: 0;
+    border-bottom: 1px dashed var(--rule);
+    border-radius: 4px 4px 0 0;
+    background: none;
+    color: var(--ink);
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+}
+.entry:hover {
+    background: rgba(214, 166, 70, 0.18);
+}
+.entry .what {
+    flex: 1;
+    line-height: 1.15;
+}
+.entry .tag {
+    font: 400 13px "Almendra SC", serif;
+    color: var(--ink-2);
+    white-space: nowrap;
+}
+.entry .tag.go {
+    color: var(--crimson);
+}
+.entry .tag.new {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--crimson);
+    color: var(--paper-0);
+}
+.entry-empty {
+    margin: 4px 0;
+    padding: 4px 6px;
+    font-style: italic;
+    font-size: 15px;
+    color: var(--ink-2);
+}
+
+/* ==== Rules ========================================================================================= */
+
+.rules {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    overflow-y: auto;
+    padding: max(18px, var(--safe-top)) max(24px, var(--safe-right)) max(30px, var(--safe-bottom)) max(24px, var(--safe-left));
+    /* darker instead of blurred: the board behind changes every frame (see .board3d-label) */
+    background: rgba(18, 12, 8, 0.84);
+}
+/* it stays in view: the rules can open at a page further down */
+.rules header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 1240px;
+    margin: 0 auto 6px;
+    padding: var(--safe-top) 0 10px;
+    background: linear-gradient(rgba(18, 12, 8, 0.96) 75%, transparent);
+}
+.rules h2 {
+    margin: 0;
+    font: 400 34px "Almendra SC", serif;
+    color: var(--gilt-hi);
+}
+.rule-pages {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 22px 20px;
+    max-width: 1240px;
+    margin: 0 auto;
+}
+.rule-page {
+    padding: 20px 20px 22px;
+    font-size: 16px;
+    line-height: 1.42;
+    animation: page-rise 0.45s var(--ease-paper) both;
+}
+.rule-page:nth-child(2n) {
+    rotate: 0.7deg;
+}
+.rule-page:nth-child(3n) {
+    rotate: -0.9deg;
+}
+@keyframes page-rise {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+}
+/* the page that the player asked for */
+.rule-page.asked {
+    /* below the header, and it still rises by 30 px as it comes in */
+    scroll-margin-top: calc(100px + var(--safe-top));
+    filter: drop-shadow(0 0 2px var(--gilt-hi)) drop-shadow(0 0 12px var(--gilt));
+}
+.rule-page h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font: 400 21px "Almendra SC", serif;
+    color: var(--crimson-deep);
+}
+.rule-page h3 .icon {
+    width: 22px;
+    height: 22px;
+    color: var(--ink-2);
+}
+.rule-page ul {
+    margin: 0;
+    padding-left: 18px;
+}
+.rule-page li + li {
+    margin-top: 5px;
+}
+.rule-page li::marker {
+    color: var(--crimson);
+}
+.rule-page .kw {
+    font-weight: 700;
+    white-space: nowrap;
+}
+.rule-page .kw .icon {
+    margin-right: 2px;
+    color: var(--crimson);
+}
+.rule-page.dwarves .kw .icon {
+    color: var(--woad);
+}
+.rule-page.credits {
+    font-size: 13px;
+}
+.rule-page.credits a {
+    color: var(--crimson-deep);
+}
+.rule-page.credits summary {
+    cursor: pointer;
+    font-weight: 700;
+}
+.rule-page.credits pre {
+    max-height: 240px;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: 11px;
+}
+
+/* a phone on its side: the lobby scrolls instead of squeezing the two sides flat */
+@media (min-width: 641px) and (max-height: 480px) {
+    .lobby {
+        overflow-y: auto;
+        pointer-events: auto !important;
+    }
+    .side-pick {
+        flex: none;
+        height: 168px;
+    }
+    .side-card .text {
+        padding: 10px 26px 12px;
+    }
+    .lobby-ledger {
+        max-height: none;
+    }
+}
+@media (max-width: 640px) {
+    /* lobby: the sides stack; the buttons wrap */
+    .lobby {
+        padding: max(10px, var(--safe-top)) max(10px, var(--safe-right)) max(10px, var(--safe-bottom)) max(10px, var(--safe-left));
+        gap: 10px;
+        overflow-y: auto;
+        pointer-events: auto !important;
+    }
+    .title-banner {
+        padding: 6px 30px 8px;
+    }
+    .side-pick {
+        grid-template-columns: 1fr;
+        grid-auto-rows: 1fr;
+        flex: none;
+        min-height: 46vh;
+    }
+    /* over the pictures, clear of the text */
+    .side-pick .versus {
+        left: auto;
+        right: 14px;
+        translate: 0 -50%;
+        --size: 48px;
+    }
+    /* each side is a short strip: its text on the left, its figures on the right. They fill nearly all
+       of their picture's width, so the text ends where the picture begins */
+    .side-card {
+        --picture: min(54%, 260px);
+    }
+    .side-card img {
+        left: auto;
+        width: var(--picture);
+        object-position: 50% 40%;
+        mask-image: linear-gradient(90deg, transparent, #000 6%);
+    }
+    /* in the flow, so a strip grows to fit its text */
+    .side-card .text {
+        position: relative;
+        width: calc(100% - var(--picture));
+        height: 100%;
+        justify-content: center;
+        gap: 4px;
+        padding: 9px 0 9px 14px;
+        background: none;
+    }
+    .side-card .name {
+        font-size: clamp(24px, 6.8vw, 30px);
+    }
+    .side-card .blurb {
+        font-size: clamp(14px, 3.8vw, 15px);
+        line-height: 1.25;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+    .lobby-ledger {
+        max-height: none;
+    }
+}

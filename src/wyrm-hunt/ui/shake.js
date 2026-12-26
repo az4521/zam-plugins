@@ -1,4 +1,5 @@
 // Whether heavy blows and roars shake the board's camera: the player's choice, kept on this device.
+import { lessMotion } from "../motion.js";
 import { storeGet, storeSet } from "./dom.js";
 
 const KEY = "zam.wyrm-hunt.shake";
@@ -7,7 +8,7 @@ const KEY = "zam.wyrm-hunt.shake";
 export function shakeEnabled() {
     const chosen = storeGet(KEY);
     if (chosen) return chosen === "1";
-    return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    return !lessMotion();
 }
 
 export function setShakeEnabled(on) {

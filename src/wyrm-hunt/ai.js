@@ -102,17 +102,19 @@ export const SETTINGS = {
         // comes to the dwarves and stays there, with no eye on the clock, and lets some attacks through
         tune(EASY, { noise: 14, miss: 0.15, shield: 0.7 }, { adjacent: -4.8, near: -1, dwarfCard: 0, dragonThreat: 0.5 }),
         // clumsy: crowds the dragon, seldom raises a shield and sometimes overlooks an attack
-        tune(EASY, { noise: 2, miss: 0.35, shield: 0.3, threats: 0.3 }, { adjacent: 8, dwarfBlock: 8, dragonThreat: -1 }),
+        tune(EASY, { noise: 2, miss: 0.45, shield: 0.15, threats: 0.3 }, { adjacent: 8, dwarfBlock: 8, dragonThreat: -1 }),
     ],
     medium: [
-        tune(MEDIUM, {}, { adjacent: -1.35, near: -0.3, dwarfCard: 0.3 }),
-        // reckless: its own dwarves' health hardly counts, and it lets some attacks through
-        tune(MEDIUM, { noise: 5, shield: 0.8 }, { health: 0, death: 0, focus: 0, caution: 0 }),
+        // goes right up to a dwarf or keeps its distance, and holds on to its Guard cards
+        tune(MEDIUM, {}, { adjacent: -2.8, near: 0.6, dwarfCard: 0.3, dragonBlock: 5 }),
+        // reckless: its own dwarves' health and the dragon's next turn hardly count, and it lets some attacks through
+        tune(MEDIUM, { noise: 5, shield: 0.73, threats: 0 }, { health: 0, death: 0, focus: 0, caution: 0 }),
     ],
     hard: [
         // picks fights when it pays: a dragon that only runs away is no challenge to good dwarves
-        tune(HARD, {}, { adjacent: -2.4, near: -0.35, dwarfCard: 0.25 }),
-        tune(HARD, { noise: 4 }, {}),
+        tune(HARD, {}, { adjacent: -2, near: -0.35, dwarfCard: 0.25 }),
+        // chooses a little loosely and lets the odd attack through, so that a skilled dragon wins about half
+        tune(HARD, { noise: 9, shield: 0.9 }, {}),
     ],
 };
 
@@ -191,8 +193,26 @@ const CARD_SPECS = CARDS.map((c) => {
     if (!specs.includes(spec)) specs.push(spec);
     return specs.indexOf(spec);
 });
-const OPTION_WORTH = { move: 0.5, flight: 0.9, step: 0.4, march: 0.7, net: 1.6, guard: 0.2, shield: 0.2 };
-const ATTACK_WORTH = { bite: [0, 0, 1.4, 2], fire: [0, 1, 1.6], strike: [0, 1, 1.6], rally: [0, 1.5], crossbow: [0, 1] };
+const OPTION_WORTH = { flight: 0.9, march: 0.7, net: 1.6, guard: 0.2, shield: 0.2 };
+/** The worth of the options that come in several values, by value. */
+const VALUE_WORTH = {
+    move: [0, 0.4, 0.5],
+    step: [0, 0.4, 0.5],
+    bite: [0, 1, 1.4, 2],
+    fire: [0, 1, 1.6],
+    strike: [0, 1, 1.6],
+    rally: [0, 1.5],
+    crossbow: [0, 1],
+};
+
+/** The average value of the cards of a kind. */
+function averageValue(kind) {
+    const options = CARDS.flatMap((c) => c.opts).filter((o) => o.k === kind);
+    return options.reduce((sum, o) => sum + o.n, 0) / options.length;
+}
+const BITE_DAMAGE = averageValue("bite");
+const FIRE_DAMAGE = averageValue("fire");
+const STRIKE_DAMAGE = averageValue("strike");
 
 /** How useful a card is to hold, by its best option that can still be used. */
 function cardWorth(st, id) {
@@ -203,7 +223,7 @@ function cardWorth(st, id) {
         if (o.k === "net" && !st.dwarves[2].alive) continue;
         if (o.k === "fire" && D.w[2] >= AREAS[2].cap) continue;
         if (o.k === "move" && D.w[3] >= AREAS[3].cap) continue;
-        let worth = ATTACK_WORTH[o.k] ? ATTACK_WORTH[o.k][o.n] : OPTION_WORTH[o.k];
+        let worth = VALUE_WORTH[o.k] ? VALUE_WORTH[o.k][o.n] : OPTION_WORTH[o.k];
         // one more wound and flight cards are waste paper: spend them first
         if (o.k === "flight") worth = D.w[1] >= AREAS[1].cap ? 0 : D.w[1] ? 0.3 : worth;
         best = Math.max(best, worth);
@@ -300,7 +320,7 @@ function dragonThreat(st, has) {
         if (d.hp <= 2 && (distance === 1 || walk || fly)) weak = true;
     }
     const reach = Math.max(walk, fly);
-    let threat = has[BITE] * 2.2 * (adjacent ? 1 : reach);
+    let threat = has[BITE] * BITE_DAMAGE * (adjacent ? 1 : reach);
     if (weak) threat += has[BITE] * 2;
     if (has[FIRE] && D.w[2] < AREAS[2].cap) {
         const here = mostInLine(hk(D.pos[0], D.pos[1]), held);
@@ -315,7 +335,7 @@ function dragonThreat(st, has) {
             }
         const lined = here + walk * (walking - here) + fly * Math.max(0, flying - here - walk * (walking - here));
         // two or three burning at once is what the dragon waits for
-        threat += has[FIRE] * 1.4 * (lined + Math.max(0, lined - 1));
+        threat += has[FIRE] * FIRE_DAMAGE * (lined + Math.max(0, lined - 1));
     }
     for (const d of st.dwarves) if (d.alive) held[hk(d.pos[0], d.pos[1])] = 0;
     return threat;
@@ -333,7 +353,7 @@ function dwarfThreat(st, has) {
         else if (distance === 2) close++;
     }
     const reaching = Math.min(2, adjacent + walk * close);
-    let threat = has[STRIKE] * 1.4 * Math.min(1, reaching) + has[RALLY] * reaching;
+    let threat = has[STRIKE] * STRIKE_DAMAGE * Math.min(1, reaching) + has[RALLY] * reaching;
     if (has[CROSSBOW] && st.dwarves[0].alive) threat += has[CROSSBOW] * (inLine(st, 0) ? 1 : 0.6 * walk);
     if (has[NET] && st.dwarves[2].alive && !st.dragon.netted) threat += has[NET];
     return threat;

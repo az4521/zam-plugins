@@ -9,9 +9,10 @@
 //     PLAIN=1 shows the figures on bare ground, brightly lit: several times quicker,
 //     STRIP=n also writes a contact sheet of n frames a second, FROM=s TO=s limit the strip,
 //     JOLTS=n films nothing and lists each scene's n hardest jolts instead (see film-page.js),
-//     PAGES=n films that many scenes of a reel at once with the software renderer (default 3),
-//     SOFTWARE=1 films with the software renderer even where Windows' browser could use the graphics card,
-//     SOURCE=folder films another checkout's src/wyrm-hunt with these same scenes, to compare.
+//     PAGES=n films that many scenes of a reel at once in Playwright's Chromium (default 3),
+//     SOFTWARE=1 films in Playwright's Chromium even where WSL could use Windows' browser,
+//     SOURCE=folder films another checkout's src/wyrm-hunt with these same scenes, to compare,
+//     WYRM_GPU=1 films on the graphics card (see ../browser.mjs).
 //
 // The game build (pnpm build:wyrm-hunt) must have run once: it caches the models.
 import { build } from "esbuild";
@@ -19,9 +20,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
-import { cachedModels, chromiumPath } from "./run.mjs";
-import { sourceHash } from "./source-hash.mjs";
+import { launchBrowser } from "../browser.mjs";
+import { cachedModels } from "./run.mjs";
+import { fallsHash, sourceHash } from "./source-hash.mjs";
 import { hasWindowsBrowser, openInWindows } from "./windows-browser.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,8 @@ async function writePage() {
         write: false,
         format: "esm",
         target: "es2022",
+        // the ready-made pictures of the cards
+        loader: { ".avif": "dataurl" },
         plugins: [
             {
                 name: "film-assets",
@@ -51,7 +54,7 @@ async function writePage() {
                     b.onResolve({ filter: /^three$/ }, () => ({ path: fileURLToPath(import.meta.resolve("three")) }));
                     b.onResolve({ filter: /^wyrm-board$/ }, () => ({ path: join(source, "board3d.js") }));
                     b.onResolve({ filter: /^wyrm-assets$/ }, () => ({ path: "wyrm-assets", namespace: "wyrm-assets" }));
-                    b.onLoad({ filter: /.*/, namespace: "wyrm-assets" }, () => ({ contents: inlineModelSource(models), loader: "js" }));
+                    b.onLoad({ filter: /.*/, namespace: "wyrm-assets" }, () => ({ contents: inlineModelSource(models), loader: "js", resolveDir: source }));
                 },
             },
         ],
@@ -98,7 +101,7 @@ async function film(page, name, view, path, caption = false) {
 
 /**
  * Opens the film page at `file`, once the board on it stands: from WSL in Windows' browser, on the
- * graphics card, else `count` times in Playwright's Chromium with a software renderer.
+ * graphics card, else `count` times in Playwright's Chromium (see ../browser.mjs).
  * Returns the pages, whose `call(name, ...args)` runs window[name], and a function that closes them.
  */
 async function openPages(file, count) {
@@ -111,7 +114,7 @@ async function openPages(file, count) {
             console.error(error.message + "; filming with the software renderer instead");
         }
     }
-    const browser = await chromium.launch({ executablePath: chromiumPath(), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+    const browser = await launchBrowser();
     const open = async () => {
         const page = await browser.newPage({ viewport: { width, height } });
         page.on("pageerror", (e) => console.error("page error:", e.message));
@@ -177,8 +180,11 @@ async function filmReel(pages, args) {
 }
 
 // a film shows the game, which plays the recorded clips
-const recorded = JSON.parse(readFileSync(join(here, "clips.json"), "utf8")).source;
-if (!process.env.SOURCE && recorded !== sourceHash()) throw new Error("the clips have changed since they were recorded: run pnpm anim:wyrm-hunt record");
+const recordedSource = (name) => JSON.parse(readFileSync(join(here, name), "utf8")).source;
+if (!process.env.SOURCE) {
+    if (recordedSource("clips.json") !== sourceHash()) throw new Error("the clips have changed since they were recorded: run pnpm anim:wyrm-hunt record");
+    if (recordedSource("dwarf-falls.json") !== fallsHash()) throw new Error("the deaths have changed since they were recorded: run pnpm anim:wyrm-hunt falls");
+}
 
 mkdirSync(out, { recursive: true });
 const file = await writePage();

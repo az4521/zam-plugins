@@ -4,10 +4,8 @@ import * as THREE from "three";
 
 export const SQRT3 = Math.sqrt(3);
 
-/** Radius of the hexes the game is played on; the valley around them reaches this far. */
+/** Radius of the hexes the game is played on. */
 export const BOARD_RADIUS = 2;
-
-export const VALLEY_RADIUS = 7;
 
 export const DRAGON_SIDE = 0;
 
@@ -33,33 +31,6 @@ export function hexRound(qf, rf) {
     if (dq > dr && dq > ds) q = -r - s;
     else if (dr > ds) r = -q - s;
     return [q, r];
-}
-
-/** A repeatable random number in [0, 1) for a hex, so the valley looks the same every time. */
-export function hexNoise(q, r, salt) {
-    let h = (q * 374761393 + r * 668265263 + salt * 2147483647) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-function hexShape(radius) {
-    const shape = new THREE.Shape();
-    for (let k = 0; k < 6; k++) {
-        const a = (Math.PI / 3) * k;
-        if (k) shape.lineTo(radius * Math.cos(a), radius * Math.sin(a));
-        else shape.moveTo(radius, 0);
-    }
-    shape.closePath();
-    return shape;
-}
-
-/** A flat hex (or hex ring when inner is set) lying on the ground. */
-export function hexGeometry(outer, inner) {
-    const shape = hexShape(outer);
-    if (inner) shape.holes.push(hexShape(inner));
-    const geo = new THREE.ShapeGeometry(shape);
-    geo.rotateX(-Math.PI / 2);
-    return geo;
 }
 
 export function smooth(t) {
@@ -112,14 +83,55 @@ export function steer(turning, current, target, time, dt) {
     return current + (off + pull) * decay - off;
 }
 
+/** The bones that a dwarf's beard and the skirts of his coat swing from (see sway.js). */
+const SWINGING = new Set(["beard", "skirt"]);
+
+/** The bone with the most weight on vertex `v` of a skinned mesh. What swings from a bone of its own belongs to the one that carries it. */
+export function strongestBone(mesh, v) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    const shares = new Map();
+    let best = null;
+    for (let c = 0; c < 4; c++) {
+        const own = mesh.skeleton.bones[skinIndex.getComponent(v, c)];
+        const bone = SWINGING.has(own.name) ? own.parent : own;
+        shares.set(bone, (shares.get(bone) || 0) + skinWeight.getComponent(v, c));
+    }
+    for (const [bone, share] of shares) if (!best || share > shares.get(best)) best = bone;
+    return best;
+}
+
+// these run for several bones in every frame: they allocate nothing
+const TURN = new THREE.Quaternion();
+const PARENT = new THREE.Quaternion();
+const WORLD = new THREE.Quaternion();
+const FROM = new THREE.Vector3();
+const JOINT = new THREE.Vector3();
+
+/** Applies the world-space rotation TURN to `bone`. */
+function applyTurn(bone) {
+    bone.parent.getWorldQuaternion(PARENT);
+    bone.getWorldQuaternion(WORLD);
+    bone.quaternion.copy(PARENT.invert().multiply(TURN).multiply(WORLD));
+    bone.updateWorldMatrix(false, true);
+}
+
 /** Rotates a bone about a world axis. */
 export function rotateWorld(bone, axis, angle) {
     bone.updateWorldMatrix(true, false);
-    const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-    const world = bone.getWorldQuaternion(new THREE.Quaternion());
-    const turn = new THREE.Quaternion().setFromAxisAngle(axis, angle);
-    bone.quaternion.copy(parentWorld.invert().multiply(turn).multiply(world));
-    bone.updateWorldMatrix(false, true);
+    TURN.setFromAxisAngle(axis, angle);
+    applyTurn(bone);
+}
+
+/**
+ * Turns a bone about a world axis as rotateWorld does, but goes by its parent's world matrix as it is and
+ * leaves all other world matrices alone: for many turns in one frame.
+ */
+export function turnAbout(bone, axis, angle) {
+    // a bone only turns, moves and scales evenly, so its transposed matrix leads back into its frame
+    const m = bone.parent.matrixWorld.elements;
+    const { x, y, z } = axis;
+    JOINT.set(m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z).normalize();
+    bone.quaternion.premultiply(TURN.setFromAxisAngle(JOINT, angle));
 }
 
 /**
@@ -127,12 +139,9 @@ export function rotateWorld(bone, axis, angle) {
  * in world space). `weight` blends between the current pose (0) and the aimed one (1).
  */
 export function aimBone(bone, child, dirWorld, weight) {
-    const from = child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
-    const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, dirWorld), weight);
-    const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-    const world = bone.getWorldQuaternion(new THREE.Quaternion());
-    bone.quaternion.copy(parentWorld.invert().multiply(turn).multiply(world));
-    bone.updateWorldMatrix(false, true);
+    child.getWorldPosition(FROM).sub(bone.getWorldPosition(JOINT)).normalize();
+    TURN.identity().slerp(WORLD.setFromUnitVectors(FROM, dirWorld), weight);
+    applyTurn(bone);
 }
 
 export function rotateLocal(bone, axis, angle) {

@@ -1,8 +1,8 @@
 // The dwarves' own clips, besides the ones that come with their models.
 import * as THREE from "three";
 import { BOWSTRING, LOADED_BOLT } from "../board/models.js";
-import falls from "./dwarf-falls.json";
-import { unpack } from "./recording.js";
+import recorded from "./dwarf-falls.json";
+import { readClip } from "./recording.js";
 
 /** How high the dwarves' miniature bases stand. */
 const BASE_TOP = 0.09;
@@ -16,25 +16,11 @@ export function fallSink(t) {
 /** How high the ground under a falling dwarf is: the top of his base until it has sunk away. */
 export const fallGround = (t) => BASE_TOP * (1 - fallSink(t));
 
-/** The furthest a recorded bone moves from its parent, in the model's units. */
-export const FALL_RANGE = 8;
-
 /** Dwarf i's death as a clip: the recorded ragdoll (see falls.js). It starts as the killing blow lands. */
-export function fallClip(i) {
-    const { times, bones } = falls[i];
-    const tracks = [];
-    for (const [name, { q, p }] of Object.entries(bones)) {
-        const values = unpack(q, 1);
-        // a bone that keeps its rotation is recorded once
-        const at = values.length === 4 ? [0] : times;
-        tracks.push(new THREE.QuaternionKeyframeTrack(name + ".quaternion", at, values));
-        if (p) tracks.push(new THREE.VectorKeyframeTrack(name + ".position", times, unpack(p, FALL_RANGE)));
-    }
-    return new THREE.AnimationClip("Fall", times[times.length - 1], tracks);
-}
+export const fallClip = (i) => readClip("Fall", recorded.falls[i]);
 
 /** When dwarf i's body hits the ground, in seconds into his fall. */
-export const fallLands = (i) => falls[i].lands;
+export const fallLands = (i) => recorded.falls[i].lands;
 
 /** The Archer's shot: `clip` with the string gone forward and the bolt off the deck. */
 export function shootClip(clip) {

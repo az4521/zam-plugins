@@ -1,11 +1,13 @@
 // Small pieces the screens share: icons, wax seals, action orbs, round tokens, the music, sound
 // and screen shake switches, avatars, and the torn edges of paper.
-import { children, createEffect, createMemo, createSignal, Show } from "solid-js";
+import { children, createEffect, createMemo, createSignal, For, onMount, Show, splitProps } from "solid-js";
 import { Sfx } from "../sfx.js";
-import { musicEnabled, setMusicEnabled } from "../audio.js";
+import { endThunder, musicEnabled, setMusicEnabled } from "../audio.js";
 import { writeCentred } from "./ink.js";
 import { ICONS } from "../icons.js";
+import { tell } from "../ui/choices.js";
 import { avatarOf } from "../ui/members.js";
+import { onMotionChange } from "../motion.js";
 import { setShakeEnabled, shakeEnabled } from "../ui/shake.js";
 
 const MUSIC_ICON =
@@ -40,6 +42,24 @@ function Letters(props) {
     return <b ref={el} />;
 }
 
+/** A text with its numbers set in the figures' font: the text's own draws a 1 like an i. */
+export function Numbers(props) {
+    return <For each={props.text.split(/(\d+)/)}>{(part, i) => (i() % 2 ? <span class="num">{part}</span> : part)}</For>;
+}
+
+/**
+ * A part of the screen that shows how the game stands, in pictures and numbers. `text` says it in words: to a pointer
+ * that rests on it, to a screen reader, and in the rail after a tap, as a finger can't rest on it.
+ */
+export function Readout(props) {
+    const [own, rest] = splitProps(props, ["text", "children"]);
+    return (
+        <div role="img" aria-label={own.text} title={own.text} data-readout="" onClick={() => tell(own.text)} {...rest}>
+            {own.children}
+        </div>
+    );
+}
+
 /** An ember orb: one action. `state` is "", "spent", "free", "plus", "next" or "pulse". */
 export function Orb(props) {
     return <span class={"orb" + (props.state ? " " + props.state : "")} title={props.title} />;
@@ -61,6 +81,7 @@ export function Token(props) {
 const [musicOn, setMusicOn] = createSignal(musicEnabled());
 const [soundOn, setSoundOn] = createSignal(!Sfx.muted);
 const [shakeOn, setShakeOn] = createSignal(shakeEnabled());
+onMotionChange(() => setShakeOn(shakeEnabled()));
 
 export function MusicToggle() {
     return (
@@ -77,6 +98,16 @@ export function MusicToggle() {
     );
 }
 
+/** A picture that fades in over what lies under it once it has loaded; one that is loaded already shows at once. */
+export function Picture(props) {
+    const [isLoaded, setLoaded] = createSignal(false);
+    let img;
+    onMount(() => {
+        if (img.complete && img.naturalWidth) setLoaded(true);
+    });
+    return <img class="picture" classList={{ loaded: isLoaded() }} ref={img} src={props.src} alt="" onLoad={() => setLoaded(true)} />;
+}
+
 export function SoundToggle() {
     return (
         <Token
@@ -86,6 +117,7 @@ export function SoundToggle() {
             class={soundOn() ? "" : "off"}
             onClick={() => {
                 Sfx.setMuted(soundOn());
+                if (Sfx.muted) endThunder();
                 setSoundOn(!Sfx.muted);
             }}
         />

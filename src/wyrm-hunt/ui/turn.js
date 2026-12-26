@@ -2,264 +2,74 @@
 // moment, and what they have picked so far.
 //
 // Every change to the game state reaches the machine as a "sync" event (see syncTurn), which
-// moves it to the state the rules call for. Taps on cards, options, dwarves and hexes are
-// events too, so a pick that does not fit the current state is simply ignored.
+// moves it to the state the rules call for. Taps on cards, options, dwarves and hexes and the
+// game's buttons are events too. whyNot() says for each of them whether it fits the current state,
+// or why not; the machine takes only those that do.
 //
 //   watching    not this player's move: the other side's turn, a spectator, a finished game
 //   hands       keep the starting hand or draw a new one
 //   placing     setup: put the three dwarves on the board
+//   placed      setup: all three stand, and wait to be confirmed or picked up again
 //   blocking    answer an attack with defence cards
 //   discarding  throw cards away down to the hand limit
 //   ready       the player's move, nothing picked yet
-//   option      a card with two usable options is picked; pick one of them
+//   option      a card with two usable options is picked; pick one of them, or a target that only one has.
+//               A target that both have is kept (`aim`) for the option picked next
 //   target      an option is picked; pick the dwarves or hexes it needs
-//   confirm     a complete play is picked and waits for Play (and the wound areas). A play the
-//               card tap alone completed also goes on a second tap on the card or its target
-//   submit      a complete play that needs no confirmation: it is sent at once
+//   more        a Rally or March that could be played, but another dwarf may still join
+//   confirm     the card tap alone completed a play. It waits for Play, a second tap on the card,
+//               or a tap on its target
+//   wounds      a complete play; pick the parts of the dragon its wounds go to
+//   sent        a move is complete and on its way to the rules (`act`), whose next state arrives as
+//               a sync. A move that can't be sent ends with a sync too, or with a cancel
+//
+// What a pick means is in turn-plays.js, why something is refused in reasons.js.
 import { createMachine, guard, immediate, interpret, reduce, state, transition } from "robot3";
-import { DIRS, ALL_HEXES, hk, setupHexOk, actorOf, hasDefence, playOptions, woundPlan, fitAlloc } from "../rules.js";
-import { unplayableReason } from "./reasons.js";
+import { actorOf, blockCards, hasDefence, wireAct } from "../rules.js";
+import { refusalOf } from "./reasons.js";
+import { NO_PLAY, aimsOf, fireAt, hitAt, pickArea, pickCard, pickOptionAtAim, pickTarget, pickThrough, pickableIn, stateAfterCard, stateAfterPick, stateAfterPlay, targetsIn } from "./turn-plays.js";
 
-/** The states in which the player is picking a play: a card, its option and its targets. */
-export const PICKING = new Set(["ready", "option", "target", "confirm"]);
-
-// what the player has picked towards a play
-const NO_PLAY = {
-    card: -1,
-    all: [], // every play of the picked card
-    opt: -1, // option picked on that card
-    cands: [], // plays with that option
-    picks: [], // rally: dwarves picked so far
-    seq: [], // step and march: moves picked so far, [dwarf, q, r]
-    cur: -1, // step and march: dwarf picked, waiting for its hex
-    chosen: null, // a complete play
-    alloc: [], // area for each dragon wound point of the chosen play
-    woundOrder: [], // the wound points past the armour, the one placed longest ago first
-    rallyOpen: false, // another dwarf can join before the wound sheet covers the board
-    manual: false, // the chosen play waits for Play
-    byCardTap: false, // the card tap alone completed the play, so it waits to be confirmed
-};
+/** The states in which the player is picking a play: a card, its option, its targets and its wounds. */
+export const PICKING = new Set(["ready", "option", "target", "more", "confirm", "wounds"]);
+/** The states in which taps on the board place dwarves, pick targets or block hits. */
+export const ON_BOARD = new Set(["placing", "placed", "option", "target", "more", "confirm", "blocking"]);
 
 function emptyContext() {
     return {
         gid: null,
         st: null,
         slot: -1,
+        done: false, // the game is over, whatever its state says
         ...NO_PLAY,
         discard: [], // cards picked to throw away
-        blocks: [], // hits picked to block
-        picked: null, // the same hits in the order they were picked
+        blocks: [], // hits picked to block, the one picked first at the front
         place: [null, null, null], // setup: hex of each dwarf (Archer, Warden, Netter), null until placed
-        note: null, // a message for the player about the last pick
-        pulse: null, // dwarves to pulse on the board ("pick one of us")
+        act: null, // the move to send, in "sent"
     };
 }
 
 // ---- Sync: the rules decide the state -------------------------------------------------------
 
-const isMine = (ev) => !!ev.st && !ev.done && ev.slot !== -1 && ev.st.winner === -1 && actorOf(ev.st) === ev.slot;
-// the same game state, seat and game still on: nothing has happened since the last sync
-const unchanged = (ctx, ev) => ctx.gid === ev.gid && ctx.st === ev.st && ctx.slot === ev.slot && !ev.done;
+/** The state in which the player answers the rules. */
+function stateForRules({ st, slot, done, place }) {
+    if (!st || done || slot === -1 || st.winner !== -1 || actorOf(st) !== slot) return "watching";
+    if (st.phase === "hands") return "hands";
+    if (st.phase === "setup") return place.includes(null) ? "placing" : "placed";
+    if (st.pending) return "blocking";
+    return st.needDiscard ? "discarding" : "ready";
+}
+/** Whether nothing has happened since the last sync: the same game state, seat and game, still on. */
+const isUnchanged = (ctx, ev) => ctx.gid === ev.gid && ctx.st === ev.st && ctx.slot === ev.slot && !ev.done;
 
-function fresh(ctx, ev) {
-    const next = { ...emptyContext(), gid: ev.gid, st: ev.st, slot: ev.slot };
+function fresh(ctx, { gid, st, slot, done }) {
+    const next = { ...emptyContext(), gid, st, slot, done };
     // a placement in progress survives the dwarves exchanging their hand
-    if (ctx.gid === ev.gid && ev.st && ev.st.phase === "setup") next.place = ctx.place;
+    if (ctx.gid === gid && st?.phase === "setup") next.place = ctx.place;
     return next;
 }
-const quiet = (ctx) => (ctx.note || ctx.pulse ? { ...ctx, note: null, pulse: null } : ctx);
-
-const syncs = [
-    transition("sync", "watching", guard((ctx, ev) => !isMine(ev)), reduce(fresh)),
-    transition("sync", "hands", guard((ctx, ev) => ev.st.phase === "hands"), reduce(fresh)),
-    transition("sync", "placing", guard((ctx, ev) => ev.st.phase === "setup"), reduce(fresh)),
-    transition("sync", "blocking", guard((ctx, ev) => !!ev.st.pending), reduce(fresh)),
-    transition("sync", "discarding", guard((ctx, ev) => !!ev.st.needDiscard), reduce(fresh)),
-    transition("sync", "ready", reduce(fresh)),
-];
+const sync = transition("sync", "begin", reduce(fresh));
 /** A sync that keeps the picks of state `name` while the game state has not changed. */
-const keep = (name) => transition("sync", name, guard(unchanged), reduce(quiet));
-/** A move was made: nothing can be picked until the game's next state arrives as a sync. */
-const sendFrom = transition("send", "watching", reduce((ctx) => ({ ...ctx, st: null })));
-
-// ---- Picking a play ---------------------------------------------------------------------------
-
-function seqPrefix(moves, seq) {
-    return seq.every((m, i) => moves[i][0] === m[0] && moves[i][1] === m[1] && moves[i][2] === m[2]);
-}
-
-/**
- * A complete play was picked. It waits for Play when the player still has a choice to make:
- * `more` (another dwarf could still join a Rally or a March), or where its wounds go.
- */
-function withChosen(ctx, o, more = false) {
-    const plan = woundPlan(ctx.st, o);
-    const manual = more || !!(plan && plan.choose);
-    return { ...ctx, chosen: o, alloc: plan ? fitAlloc(ctx.st, plan) : [], woundOrder: [], rallyOpen: more && !!plan?.choose, manual };
-}
-function withOption(ctx, oi) {
-    const cands = ctx.all.filter((o) => o.opt === oi);
-    return { ...ctx, ...NO_PLAY, card: ctx.card, all: ctx.all, opt: oi, cands };
-}
-
-/** Whether play `c` still fits the dwarves and moves picked so far. */
-function fitsPicks(c, ctx) {
-    if (c.k === "rally") return ctx.picks.every((x) => c.dwarves.includes(x));
-    if (c.k !== "step" && c.k !== "march") return true;
-    if (c.moves.length < ctx.seq.length || !seqPrefix(c.moves, ctx.seq)) return false;
-    return ctx.cur === -1 || (c.moves.length > ctx.seq.length && c.moves[ctx.seq.length][0] === ctx.cur);
-}
-
-/**
- * Makes every pick that has only one possible answer, so the player is never asked a
- * question with one answer: the one play left is chosen, and the one dwarf that can move
- * next is picked.
- */
-function settle(ctx) {
-    if (ctx.opt < 0 || ctx.chosen) return ctx;
-    const left = ctx.cands.filter((c) => fitsPicks(c, ctx));
-    if (left.length === 1) {
-        const o = left[0];
-        const next = o.k === "rally" ? { ...ctx, picks: o.dwarves.slice() } : o.moves ? { ...ctx, seq: o.moves.map((m) => m.slice()), cur: -1 } : ctx;
-        return withChosen(next, o);
-    }
-    const k = ctx.cands[0].k;
-    if ((k === "step" || k === "march") && ctx.cur === -1) {
-        const movers = new Set(left.filter((c) => c.moves.length > ctx.seq.length).map((c) => c.moves[ctx.seq.length][0]));
-        if (movers.size === 1) return { ...ctx, cur: movers.values().next().value };
-    }
-    return ctx;
-}
-/** A play the card tap alone completed is not sent: the player may only have meant to look. */
-function awaitSecondTap(ctx) {
-    return ctx.chosen && !ctx.manual ? { ...ctx, manual: true, byCardTap: true } : ctx;
-}
-function pickCard(ctx, { id }) {
-    // a second tap on the card plays what the first one completed, and otherwise puts it back
-    if (ctx.card === id) return ctx.byCardTap ? { ...ctx, manual: false } : { ...ctx, ...NO_PLAY };
-    const all = playOptions(ctx.st, ctx.slot, id);
-    if (!all.length) return { ...ctx, ...NO_PLAY, note: unplayableReason(ctx.st, id) };
-    const next = { ...ctx, ...NO_PLAY, card: id, all };
-    const opts = new Set(all.map((o) => o.opt));
-    return opts.size === 1 ? awaitSecondTap(settle(withOption(next, all[0].opt))) : next;
-}
-function pickOption(ctx, { oi }) {
-    return ctx.all.some((o) => o.opt === oi) ? settle(withOption(ctx, oi)) : ctx;
-}
-
-function pickHex(ctx, { q, r }) {
-    const { st, cands } = ctx;
-    const k = cands[0].k;
-    const key = hk(q, r);
-    if (k === "move" || k === "flight") {
-        const o = cands.find((c) => hk(c.to[0], c.to[1]) === key);
-        return o ? withChosen(ctx, o) : ctx;
-    }
-    if (k === "fire") {
-        const o = cands.find((c) => {
-            const d = DIRS[c.dir];
-            return hk(st.dragon.pos[0] + d[0], st.dragon.pos[1] + d[1]) === key;
-        });
-        return o ? withChosen(ctx, o) : ctx;
-    }
-    if ((k !== "step" && k !== "march") || ctx.cur === -1) return ctx;
-    const m = [ctx.cur, q, r];
-    const fits = cands.some((c) => c.moves.length > ctx.seq.length && seqPrefix(c.moves, ctx.seq) && c.moves[ctx.seq.length].join() === m.join());
-    if (!fits) return ctx;
-    const seq = ctx.seq.concat([m]);
-    const next = { ...ctx, seq, cur: -1, chosen: null, alloc: [], manual: false };
-    const exact = cands.filter((c) => c.moves.length === seq.length && seqPrefix(c.moves, seq));
-    const longer = cands.some((c) => c.moves.length > seq.length && seqPrefix(c.moves, seq));
-    if (!exact.length) return next;
-    // a march that could still move a second dwarf waits for Play
-    return withChosen(next, exact[0], longer);
-}
-
-function pickDwarf(ctx, { i }) {
-    const { cands } = ctx;
-    const k = cands[0].k;
-    if (k === "bite" || k === "strike" || k === "crossbow") {
-        const o = cands.find((c) => (c.target !== undefined ? c.target : c.dwarves[0]) === i);
-        return o ? withChosen(ctx, o) : ctx;
-    }
-    if (k === "fire") {
-        const o = cands.find((c) => c.hits.some((h) => h.target === i));
-        return o ? withChosen(ctx, o) : ctx;
-    }
-    if (k === "rally") {
-        let picks = ctx.picks.includes(i) ? ctx.picks.filter((x) => x !== i) : ctx.picks.concat([i]);
-        picks = picks.sort((a, b) => a - b);
-        if (picks.length > 2) return ctx;
-        if (picks.length && !cands.some((c) => picks.every((x) => c.dwarves.includes(x)))) return ctx;
-        const next = { ...ctx, picks, chosen: null, alloc: [], rallyOpen: false, manual: false };
-        const o = cands.find((c) => c.dwarves.length === picks.length && picks.every((x) => c.dwarves.includes(x)));
-        const more = cands.some((c) => c.dwarves.length > picks.length && picks.every((x) => c.dwarves.includes(x)));
-        return o ? withChosen(next, o, more) : next;
-    }
-    if (k === "step" || k === "march") {
-        if (ctx.cur === i) return { ...ctx, cur: -1 };
-        const canMove = cands.some((c) => c.moves.length > ctx.seq.length && seqPrefix(c.moves, ctx.seq) && c.moves[ctx.seq.length][0] === i);
-        return canMove ? { ...ctx, cur: i } : ctx;
-    }
-    return ctx;
-}
-
-/**
- * A tap on the dragon during a dwarf attack: it attacks when it is clear who strikes (one
- * dwarf can, or Rally with every dwarf that can); otherwise it asks for the dwarf.
- */
-function pickDragon(ctx) {
-    const { cands } = ctx;
-    const k = cands[0].k;
-    if (k !== "strike" && k !== "crossbow" && k !== "rally") return ctx;
-    const most = Math.max(...cands.map((c) => c.dwarves.length));
-    const widest = cands.filter((c) => c.dwarves.length === most);
-    if (widest.length === 1) {
-        const next = k === "rally" ? { ...ctx, picks: widest[0].dwarves.slice() } : ctx;
-        return withChosen(next, widest[0]);
-    }
-    return {
-        ...ctx,
-        pulse: Array.from(new Set(cands.flatMap((c) => c.dwarves))),
-        note: k === "rally" ? "Tap the dwarves that should strike." : "Tap the dwarf that should attack.",
-    };
-}
-
-/**
- * A tap on hex (q, r) while picking targets. A glowing target hex wins over the figure standing
- * on it (fire towards a dwarf, a dwarf stepping where another has just left), except the hex
- * of the dwarf being moved: a second tap on him puts him down again.
- */
-function pickTap(ctx, { q, r }) {
-    const st = ctx.st;
-    const at = (p) => p && p[0] === q && p[1] === r;
-    if (ctx.byCardTap) {
-        // there is one play: a tap on what it is aimed at confirms it
-        const { hexes, dwarves } = targetsOf(ctx);
-        const onDwarf = Array.from(dwarves).some((i) => at(st.dwarves[i].pos));
-        return onDwarf || hexes.has(hk(q, r)) ? { ...ctx, manual: false } : ctx;
-    }
-    const moving = ctx.cur !== -1 && at(st.dwarves[ctx.cur].pos);
-    if (targetsOf(ctx).hexes.has(hk(q, r)) && !moving) return settle(pickHex(ctx, { q, r }));
-    if (at(st.dragon.pos)) return settle(pickDragon(ctx));
-    const i = st.dwarves.findIndex((d) => d.alive && at(d.pos));
-    return i === -1 ? ctx : settle(pickDwarf(ctx, { i }));
-}
-
-/**
- * Puts a wound of the chosen play into dragon area `a` (Flight, Fire or Move). With several
- * wounds past the armour, the one placed longest ago moves.
- */
-function pickArea(ctx, { a }) {
-    const plan = ctx.chosen && woundPlan(ctx.st, ctx.chosen);
-    if (!plan || !plan.choose) return ctx;
-    const order = ctx.woundOrder.length ? ctx.woundOrder : ctx.alloc.map((_, k) => k).slice(plan.armorLeft);
-    const k = order.find((x) => ctx.alloc[x] !== a);
-    if (k === undefined) return ctx;
-    const wanted = ctx.alloc.slice();
-    wanted[k] = a;
-    return { ...ctx, alloc: fitAlloc(ctx.st, plan, wanted), woundOrder: order.filter((x) => x !== k).concat([k]) };
-}
+const keep = (name) => transition("sync", name, guard(isUnchanged));
 
 // ---- Answering the rules --------------------------------------------------------------------
 
@@ -267,72 +77,100 @@ function pickArea(ctx, { a }) {
 function pickPlace(ctx, { q, r }) {
     const place = ctx.place.slice();
     const at = place.findIndex((p) => p && p[0] === q && p[1] === r);
-    if (at !== -1) place[at] = null;
-    else {
-        const next = place.indexOf(null);
-        if (next === -1 || !setupHexOk(ctx.st, q, r)) return ctx;
-        place[next] = [q, r];
-    }
+    if (at === -1) place[place.indexOf(null)] = [q, r];
+    else place[at] = null;
     return { ...ctx, place };
 }
-function toggleDiscard(ctx, { id }) {
-    if (ctx.discard.includes(id)) return { ...ctx, discard: ctx.discard.filter((x) => x !== id) };
-    if (ctx.discard.length >= ctx.st.needDiscard || !ctx.st.hands[ctx.slot].includes(id)) return ctx;
-    return { ...ctx, discard: ctx.discard.concat([id]) };
-}
-/** How many defence cards the player can block with. */
-function blocksAvailable(ctx) {
-    return ctx.st.hands[ctx.slot].filter((id) => hasDefence(id, ctx.slot)).length;
-}
+
+const toggled = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : list.concat([x]));
+const toggleDiscard = (ctx, { id }) => ({ ...ctx, discard: toggled(ctx.discard, id) });
+
 /** Toggles a block on hit i. With every defence card in use, a new pick replaces the oldest. */
 function toggleBlock(ctx, { i }) {
-    if (ctx.blocks.includes(i)) return { ...ctx, blocks: ctx.blocks.filter((x) => x !== i) };
-    const avail = blocksAvailable(ctx);
-    if (!avail || !(i >= 0 && i < ctx.st.pending.hits.length)) return ctx;
-    const kept = ctx.picked ? ctx.picked.filter((x) => x !== i) : ctx.blocks;
-    const order = kept.concat([i]).slice(-avail);
-    return { ...ctx, picked: order, blocks: order.slice().sort((a, b) => a - b) };
+    const avail = ctx.st.hands[ctx.slot].filter((id) => hasDefence(id, ctx.slot)).length;
+    return { ...ctx, blocks: toggled(ctx.blocks, i).slice(-avail) };
 }
+/** A defence card blocks the next open hit. */
+const blockNext = (ctx) => toggleBlock(ctx, { i: ctx.st.pending.hits.findIndex((_, i) => !ctx.blocks.includes(i)) });
+/** A tap on a figure that is hit blocks the hit it stands for. */
+const blockHere = (ctx, { q, r }) => toggleBlock(ctx, { i: hitAt(ctx, q, r) });
+const isBlockedHere = (ctx, { q, r }) => ctx.blocks.includes(hitAt(ctx, q, r));
+/** Whether the picked blocks spend card `id` already. */
+const isSpent = ({ st, slot, blocks }, { id }) => blockCards(st.hands[slot], slot, blocks.length).includes(id);
 
 // ---- The machine --------------------------------------------------------------------------------
 
-// every pick towards a play passes through "route", which goes on to the state that fits it
-const toRoute = (event, reducer) => transition(event, "route", reduce(reducer));
-const picking = [toRoute("card", pickCard), transition("cancel", "ready", reduce((ctx) => ({ ...ctx, ...NO_PLAY }))), sendFrom];
+const play = reduce((ctx) => ({ ...ctx, act: wireAct(ctx.chosen, ctx.alloc) }));
+const answer = reduce((ctx) => ({ ...ctx, act: { t: "respond", block: ctx.blocks.slice().sort((a, b) => a - b) } }));
+
+/** A state that goes on at once to one of `names`: the one `next` picks. */
+const goTo = (next, ...names) => state(...names.map((name) => immediate(name, guard((ctx) => next(ctx) === name), ...(name === "sent" ? [play] : []))));
+/** Buttons that make a move by themselves, by the names the rules give the moves. A picked card goes back. */
+const moves = (...names) => names.map((t) => transition(t, "sent", reduce((ctx) => ({ ...ctx, ...NO_PLAY, act: { t } }))));
+const picking = [
+    transition("card", "afterCard", reduce(pickCard)),
+    transition("cancel", "ready", reduce((ctx) => ({ ...ctx, ...NO_PLAY }))),
+    ...moves("draw", "breakfree", "fury"),
+];
 
 const machine = createMachine(
     "watching",
     {
-        watching: state(...syncs),
-        hands: state(keep("hands"), ...syncs, sendFrom),
-        placing: state(keep("placing"), ...syncs, transition("tap", "placing", reduce(pickPlace)), sendFrom),
+        watching: state(sync),
+        hands: state(keep("hands"), sync, ...moves("keep", "redraw")),
+        placing: state(keep("placing"), sync, transition("tap", "begin", reduce(pickPlace)), ...moves("redraw")),
+        placed: state(
+            keep("placed"),
+            sync,
+            transition("tap", "begin", reduce(pickPlace)),
+            transition("place", "sent", reduce((ctx) => ({ ...ctx, act: { t: "place", pos: ctx.place } }))),
+            ...moves("redraw"),
+        ),
         blocking: state(
             keep("blocking"),
-            ...syncs,
+            sync,
             transition("block", "blocking", reduce(toggleBlock)),
-            transition("cancel", "blocking", reduce((ctx) => ({ ...ctx, blocks: [], picked: null }))),
-            sendFrom,
+            transition("tap", "sent", guard(isBlockedHere), answer),
+            transition("tap", "blocking", reduce(blockHere)),
+            transition("card", "sent", guard(isSpent), answer),
+            transition("card", "blocking", reduce(blockNext)),
+            transition("respond", "sent", answer),
+            transition("cancel", "blocking", reduce((ctx) => ({ ...ctx, blocks: [] }))),
         ),
-        discarding: state(keep("discarding"), ...syncs, transition("card", "discarding", reduce(toggleDiscard)), sendFrom),
-        ready: state(keep("ready"), ...syncs, ...picking),
-        option: state(keep("option"), ...syncs, ...picking, toRoute("option", pickOption)),
-        target: state(keep("target"), ...syncs, ...picking, toRoute("tap", pickTap)),
+        discarding: state(
+            keep("discarding"),
+            sync,
+            transition("card", "discarding", reduce(toggleDiscard)),
+            transition("cancel", "discarding", reduce((ctx) => ({ ...ctx, discard: [] }))),
+            transition("discard", "sent", reduce((ctx) => ({ ...ctx, act: { t: "discard", cards: ctx.discard } }))),
+        ),
+        ready: state(keep("ready"), sync, ...picking),
+        option: state(
+            keep("option"),
+            sync,
+            ...picking,
+            transition("option", "afterPick", reduce(pickOptionAtAim)),
+            transition("tap", "afterPick", reduce(pickThrough)),
+            transition("aim", "option", reduce((ctx, { q, r }) => ({ ...ctx, aim: [q, r] }))),
+        ),
+        target: state(keep("target"), sync, ...picking, transition("tap", "afterPick", reduce(pickTarget))),
+        more: state(keep("more"), sync, ...picking, transition("tap", "afterPick", reduce(pickTarget)), transition("play", "afterPlay")),
         confirm: state(
             keep("confirm"),
-            ...syncs,
+            sync,
+            transition("card", "sent", guard((ctx, { id }) => ctx.card === id), play),
             ...picking,
-            toRoute("tap", pickTap),
-            transition("finishRally", "confirm", reduce((ctx) => ({ ...ctx, rallyOpen: false }))),
-            transition("area", "confirm", reduce(pickArea)),
+            transition("tap", "sent", play),
+            transition("play", "sent", play),
         ),
-        route: state(
-            immediate("ready", guard((ctx) => ctx.card < 0)),
-            immediate("option", guard((ctx) => ctx.opt < 0)),
-            immediate("submit", guard((ctx) => !!ctx.chosen && !ctx.manual)),
-            immediate("confirm", guard((ctx) => !!ctx.chosen)),
-            immediate("target"),
-        ),
-        submit: state(...syncs, sendFrom),
+        wounds: state(keep("wounds"), sync, ...picking, transition("area", "wounds", reduce(pickArea)), transition("play", "sent", play)),
+        sent: state(sync, transition("cancel", "begin", reduce((ctx) => ({ ...ctx, ...NO_PLAY, act: null })))),
+
+        // passed through on the way to another state
+        begin: goTo(stateForRules, "watching", "hands", "placing", "placed", "blocking", "discarding", "ready"),
+        afterCard: goTo(stateAfterCard, "ready", "option", "target", "wounds", "confirm"),
+        afterPick: goTo(stateAfterPick, "target", "more", "wounds", "sent"),
+        afterPlay: goTo(stateAfterPlay, "wounds", "sent"),
     },
     emptyContext,
 );
@@ -347,116 +185,56 @@ export function turnState() {
 export function picks() {
     return service.context;
 }
-/** Sends an event to the machine. Returns whether the current state takes events of that type. */
+
+/**
+ * Why the player can't do `event` now, as { tag, text }: a short tag and a full sentence. Null
+ * when they can. It is the one place that decides what is allowed. The events:
+ *   { type: "card", id }      a tap on a card in the hand
+ *   { type: "option", oi }    a tap on an option of the picked card
+ *   { type: "tap", q, r }     a tap on a hex of the board, or on the figure that stands there. A reason with
+ *                             `isQuestion` asks the player to pick: from the `dwarves` it could mean, or
+ *                             the `cards` of the hand that have a use for the figure
+ *   { type: "aim", q, r }     a hex that both options of the picked card have a use for: the next option goes there
+ *   { type: "block", i }      a tap on hit i of an attack
+ *   { type: "area", a }       a tap on a wound row of the dragon
+ *   { type }                  a button: keep, redraw, place, respond, discard, draw, breakfree, fury, play, cancel
+ */
+export function whyNot(event) {
+    return refusalOf(turnState(), picks(), event);
+}
+/** Sends an event (see whyNot; a button by its name) to the machine. Returns whether it was allowed; if not, nothing changes. */
 export function turnSend(event) {
-    const type = typeof event === "string" ? event : event.type;
-    if (!service.machine.state.value.transitions.has(type)) return false;
-    service.send(event);
+    const wanted = typeof event === "string" ? { type: event } : event;
+    if (whyNot(wanted)) return false;
+    service.send(wanted);
     return true;
 }
 /** Moves the machine to the state game `g` (or none) calls for, for the player in seat `slot`. */
 export function syncTurn(g, slot, done) {
-    turnSend({ type: "sync", gid: g ? g.gid : null, st: g ? g.state : null, slot, done: !!done });
+    service.send({ type: "sync", gid: g ? g.gid : null, st: g ? g.state : null, slot, done: !!done });
 }
 
 /** The hexes and dwarves the player can pick now, for highlighting on the board. */
 export function targetsNow() {
-    const ctx = service.context;
-    if (turnState() === "placing") {
-        const hexes = new Set();
-        for (const [q, r] of ALL_HEXES) if (setupHexOk(ctx.st, q, r)) hexes.add(hk(q, r));
-        return { hexes, dwarves: new Set() };
-    }
-    if (!PICKING.has(turnState())) return { hexes: new Set(), dwarves: new Set() };
-    return targetsOf(ctx);
+    return targetsIn(turnState(), picks());
+}
+/** The hexes that take a tap now, as hk keys: the targets, and the hexes of the figures that stand for one. */
+export function pickableHexes() {
+    return pickableIn(turnState(), picks());
 }
 
-/** What card `id` could reach if the player picked it now: its first targets, over all its options. Null outside "ready". */
-export function cardReach(id) {
-    const ctx = service.context;
-    if (turnState() !== "ready") return null;
-    return targetsOf({ ...ctx, cands: playOptions(ctx.st, ctx.slot, id) });
+/** The hexes, as [q, r], of the fire that a pick on hex (q, r) would breathe; empty when it picks no fire. */
+export function fireOver(q, r) {
+    return fireAt(turnState(), picks(), q, r);
 }
 
 /**
- * The hexes that take a pick now, as hk keys: the targets, and the hexes of the figures that
- * stand for one. Empty when a tap on the board would change nothing.
+ * What card `id` could reach if the player picked it now: its first targets, over all its options. While the player
+ * still has to choose between the picked card's options, what that one could reach. Null at any other time.
  */
-export function pickableHexes() {
-    const ctx = service.context;
-    const state = turnState();
-    const takesTaps = state === "placing" || state === "target" || (state === "confirm" && (ctx.byCardTap || ctx.cands.length > 1));
-    if (!takesTaps) return new Set();
-    const { hexes, dwarves } = targetsNow();
-    const open = new Set(hexes);
-    const add = (p) => p && open.add(hk(p[0], p[1]));
-    if (state === "placing") {
-        // a tap on a placed dwarf picks him up
-        ctx.place.forEach(add);
-        return open;
-    }
-    dwarves.forEach((i) => add(ctx.st.dwarves[i].pos));
-    if (ctx.byCardTap) return open;
-    const k = ctx.cands[0].k;
-    // tapping the dwarf being moved puts him down; tapping another mover picks him instead
-    if (ctx.cur !== -1) {
-        for (const c of ctx.cands) if (c.moves.length > ctx.seq.length && seqPrefix(c.moves, ctx.seq)) add(ctx.st.dwarves[c.moves[ctx.seq.length][0]].pos);
-    }
-    if (dwarves.size && (k === "strike" || k === "crossbow" || k === "rally")) add(ctx.st.dragon.pos);
-    return open;
-}
-
-/** What a complete play is aimed at, for highlighting it while it waits to be confirmed. */
-function aimOf(st, o) {
-    const t = { hexes: new Set(), dwarves: new Set() };
-    if (o.to) t.hexes.add(hk(o.to[0], o.to[1]));
-    if (o.moves) for (const [, q, r] of o.moves) t.hexes.add(hk(q, r));
-    if (o.target !== undefined) t.dwarves.add(o.target);
-    if (o.dir !== undefined) {
-        const d = DIRS[o.dir];
-        t.hexes.add(hk(st.dragon.pos[0] + d[0], st.dragon.pos[1] + d[1]));
-        o.hits.forEach((h) => t.dwarves.add(h.target));
-    }
-    if (o.dwarves) {
-        o.dwarves.forEach((i) => t.dwarves.add(i));
-        t.hexes.add(hk(st.dragon.pos[0], st.dragon.pos[1]));
-    }
-    return t;
-}
-
-/** The hexes and dwarves that take the next pick towards the play's targets. */
-function targetsOf(ctx) {
-    const st = ctx.st;
-    if (ctx.byCardTap) return aimOf(st, ctx.chosen);
-    const t = { hexes: new Set(), dwarves: new Set() };
-    for (const c of ctx.cands) {
-        switch (c.k) {
-            case "move":
-            case "flight":
-                t.hexes.add(hk(c.to[0], c.to[1]));
-                break;
-            case "fire": {
-                const d = DIRS[c.dir];
-                t.hexes.add(hk(st.dragon.pos[0] + d[0], st.dragon.pos[1] + d[1]));
-                break;
-            }
-            case "bite":
-            case "strike":
-            case "crossbow":
-                t.dwarves.add(c.target !== undefined ? c.target : c.dwarves[0]);
-                break;
-            case "rally":
-                if (ctx.picks.every((x) => c.dwarves.includes(x))) c.dwarves.forEach((x) => t.dwarves.add(x));
-                break;
-            case "step":
-            case "march": {
-                if (c.moves.length <= ctx.seq.length || !seqPrefix(c.moves, ctx.seq)) break;
-                const m = c.moves[ctx.seq.length];
-                if (ctx.cur === -1) t.dwarves.add(m[0]);
-                else if (m[0] === ctx.cur) t.hexes.add(hk(m[1], m[2]));
-                break;
-            }
-        }
-    }
-    return t;
+export function cardReach(id) {
+    if (turnState() === "option") return aimsOf("option", picks());
+    if (turnState() !== "ready" || id === -1) return null;
+    const picked = pickCard(picks(), { id });
+    return aimsOf(stateAfterCard(picked), picked);
 }

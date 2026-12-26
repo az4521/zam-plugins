@@ -21,25 +21,23 @@ import dwarf2 from "./dwarf2.avif";
 import flight from "./flight.avif";
 import valley from "./valley.avif";
 
-export const PICTURES = {
-    "card-bite": cardBite,
-    "card-crossbow": cardCrossbow,
-    "card-fire": cardFire,
-    "card-flight": cardFlight,
-    "card-guard": cardGuard,
-    "card-march": cardMarch,
-    "card-move": cardMove,
-    "card-net": cardNet,
-    "card-rally": cardRally,
-    "card-shield": cardShield,
-    "card-side0": cardSide0,
-    "card-side1": cardSide1,
-    "card-step": cardStep,
-    "card-strike": cardStrike,
-    dragon,
-    dwarf0,
-    dwarf1,
-    dwarf2,
-    flight,
-    valley,
+/** The board's own: the valley and the figures' sheets. */
+export const PICTURES = { dragon, dwarf0, dwarf1, dwarf2, flight, valley };
+
+/** What the cards and the lobby show, by card option and side. The 3D board starts with them too (see board/card-art.js). */
+export const CARD_PICTURES = {
+    side0: cardSide0,
+    side1: cardSide1,
+    move: cardMove,
+    flight: cardFlight,
+    bite: cardBite,
+    fire: cardFire,
+    guard: cardGuard,
+    step: cardStep,
+    march: cardMarch,
+    strike: cardStrike,
+    rally: cardRally,
+    crossbow: cardCrossbow,
+    net: cardNet,
+    shield: cardShield,
 };

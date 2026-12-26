@@ -1,7 +1,7 @@
 import "./room-stubs.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { actorOf, applyAct, dealSeed, fitAlloc, initialState, legalActions, rng, sha256, shuffle, wireAct, woundPlan } from "../rules.js";
-import { ingest, resolveGame } from "./room.js";
+import { CARDS, actorOf, applyAct, dealSeed, fitAlloc, initialState, legalActions, optName, rng, sha256, shuffle, wireAct, woundPlan } from "../rules.js";
+import { describeMove, ingest, resolveGame } from "./room.js";
 import { EVENT_TYPE, games, seenEvents } from "./state.js";
 
 const ANNA = "@anna:x"; // creates the game and plays the dragon
@@ -232,5 +232,30 @@ describe("ingest", () => {
             expect(resolveGame(annas.event_id).gid).toBe("$rematch-a");
             expect(resolveGame(bens.event_id).gid).toBe("$rematch-a");
         }
+    });
+});
+
+describe("what the log says", () => {
+    const say = (act, fx, { netted = false, winner = -1 } = {}) => describeMove("@ann:x", act, { fx, dragon: { netted }, winner }).text;
+    const wound = (area) => ({ t: "wound", area });
+
+    it("counts the wounds, names who moves, and says each thing once", () => {
+        const rally = CARDS.findIndex(({ opts }) => opts[0].k === "rally");
+        const march = CARDS.findIndex(({ opts }) => opts[0].k === "march");
+        expect(say({ t: "play", card: rally, opt: 0, dwarves: [0, 1] }, [wound(0), wound(0)])).toBe("played Rally 1: 2 wounds on Armour, no card to block.");
+        expect(say({ t: "respond", block: [] }, [wound(0), wound(2)])).toBe("took the hits: 2 wounds on Armour and Fire.");
+        expect(say({ t: "respond", block: [0] }, [{ t: "block" }, wound(3)])).toBe("blocked 1 hit, not all: 1 wound on Move.");
+        expect(say({ t: "respond", block: [0] }, [{ t: "block" }])).toBe("blocked 1 hit.");
+        expect(say({ t: "play", card: march, opt: 0, moves: [[0, 1, 1]] }, [])).toBe(`played ${optName(CARDS[march].opts[0])}: Archer moves.`);
+        expect(say({ t: "play", card: march, opt: 0, moves: [[0, 1, 1], [2, 0, 1]] }, [])).toMatch(/: Archer and Netter move\.$/);
+    });
+
+    it("says that the net outlives the Netter, while that matters", () => {
+        const dies = (target) => [{ t: "hit", target, dmg: 2 }, { t: "dead", target }];
+        const hits = { t: "respond", block: [] };
+        expect(say(hits, dies(2), { netted: true })).toBe("took the hits: Netter takes 2, Netter dies, his net stays.");
+        expect(say(hits, dies(2))).toBe("took the hits: Netter takes 2, Netter dies.");
+        expect(say(hits, dies(0), { netted: true })).toBe("took the hits: Archer takes 2, Archer dies.");
+        expect(say(hits, dies(2), { netted: true, winner: 0 })).toBe("took the hits: Netter takes 2, Netter dies.");
     });
 });

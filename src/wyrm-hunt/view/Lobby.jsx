@@ -1,15 +1,16 @@
 // The lobby: pick a side, start a practice or room game, and the room's games in four lists, with the leaderboard.
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ZamGames } from "../zam-games.js";
-import { sound } from "../audio.js";
-import { startPractice, startRoomGame } from "../ui/actions.js";
+import { cardSound } from "../audio.js";
+import { isChallenging, startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
 import { movesSince } from "../ui/log.js";
 import { storeGet } from "../ui/dom.js";
 import { gameStatus, isDone, seatOf } from "../ui/room.js";
+import { pictureOf } from "../ui/pictures.js";
 import { openGame, seenKey } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, games, HOSTED, me, ui } from "../ui/state.js";
-import { Avatar, Icon, MusicToggle, ShakeToggle, SoundToggle, Wax, torn } from "./parts.jsx";
+import { Avatar, Icon, MusicToggle, Picture, ShakeToggle, SoundToggle, Wax, torn } from "./parts.jsx";
 import { chosenLevel, chosenSide, gamesLoaded, lobbyNote, setChosenLevel, setChosenSide, setWantInvite, toggleRules, wantInvite, watch } from "./store.js";
 
 const SIDES = [
@@ -28,8 +29,14 @@ const SIDES = [
 ];
 
 export function Lobby() {
-    const [starting, setStarting] = createSignal(false);
+    const starting = () => {
+        watch();
+        return isChallenging();
+    };
     const [boardOpen, setBoardOpen] = createSignal(false);
+    // on a phone the line can lie below the screen's edge
+    let noteLine;
+    createEffect(() => lobbyNote() && noteLine.scrollIntoView({ block: "nearest" }));
     const lists = () => {
         watch();
         const mine = [];
@@ -38,7 +45,8 @@ export function Lobby() {
         const playing = [];
         const all = Array.from(games.values()).sort((a, b) => b.ts - a.ts);
         for (const g of all) {
-            if (g.merged) continue;
+            // an online match is reached through its link or **Continue your match**
+            if (g.merged || g.online) continue;
             const slot = seatOf(g, me);
             if (isDone(g)) {
                 if (slot !== -1 && !g.cancelled) done.push(g);
@@ -73,11 +81,6 @@ export function Lobby() {
         }
         return ZamGames.leaderboard(results);
     });
-    const challenge = async () => {
-        setStarting(true);
-        await startRoomGame(chosenSide());
-        setStarting(false);
-    };
     return (
         <section class="lobby" ref={(el) => (ui.lobbyEl = el)}>
             <header class="paper burnt title-banner" ref={torn("tblr", 6, 3)}>
@@ -113,7 +116,7 @@ export function Lobby() {
                         </For>
                     </span>
                     <Show when={HOSTED}>
-                        <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
+                        <button type="button" class="btn big" disabled={starting()} onClick={() => startRoomGame(chosenSide())}>
                             {starting() ? "Creating the game..." : "Challenge the room"}
                         </button>
                         <label class="check">
@@ -136,7 +139,8 @@ export function Lobby() {
                         <ShakeToggle />
                     </span>
                 </div>
-                <Show when={lobbyNote()}>{(note) => <p class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
+                {ui.online && <ui.online.LobbyPanel />}
+                <Show when={lobbyNote()}>{(note) => <p ref={noteLine} class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
                 <div class="lists">
                     <GameList title="Your games" idle="No games yet." games={lists().mine} />
                     <Show when={HOSTED}>
@@ -152,6 +156,7 @@ export function Lobby() {
                     </section>
                 </Show>
             </div>
+            {ui.online && <ui.online.LobbyNotice />}
         </section>
     );
 }
@@ -160,7 +165,7 @@ export function Lobby() {
 function SideCard(props) {
     const art = () => {
         watch();
-        return ui.board3d ? ui.board3d.cardArt("side" + props.side) : null;
+        return pictureOf("side" + props.side);
     };
     const chosen = () => chosenSide() === props.side;
     return (
@@ -169,11 +174,13 @@ function SideCard(props) {
             role="radio"
             aria-checked={chosen()}
             class={"side-card " + (props.side ? "dwarves" : "dragon") + (chosen() ? " chosen" : "")}
-            onPointerEnter={() => sound("hover", { v: 0.25, gap: 60 })}
+            onPointerEnter={() => cardSound("hover")}
             onClick={() => setChosenSide(props.side)}
         >
+            {/* what shows until the picture lies over it */}
+            <Icon name={props.side ? "dwarf" : "dragon"} />
             <Show when={art()}>
-                <img src={art()} alt="" />
+                <Picture src={art()} />
             </Show>
             <span class="text">
                 <span class="name">{props.name}</span>

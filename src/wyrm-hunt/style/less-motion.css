@@ -1,0 +1,75 @@
+/* ==== Less motion =============================================================================== */
+
+/* nothing pulses, flashes or shakes: what a pulse says shows in a steady light. These styles come last, so that
+   they win over what they replace */
+@keyframes pop-fade {
+    15%,
+    75% {
+        opacity: 1;
+    }
+}
+@keyframes answer-fade {
+    0% {
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    /* it stays over the one it is about, clear of his tag */
+    .pop-text {
+        opacity: 0;
+        translate: 0 -28px;
+        animation: pop-fade 1.4s ease-out both;
+    }
+    .board-answer > span {
+        animation:
+            answer-fade 0.25s both,
+            answer-out 0.3s 1.7s forwards;
+    }
+    .orb.pulse::after,
+    .orb.next::before,
+    .token-btn.armed,
+    .board3d-label .threat,
+    .board-hint,
+    .player-tag .sending,
+    .player-tag.active,
+    .player-tag.active::after,
+    .fuse.low .end,
+    .slot.ghost,
+    .preselected .wound-row[aria-pressed="true"]::after {
+        animation: none;
+    }
+    /* without the overshoot */
+    .deck .back {
+        transition: transform 0.2s var(--ease-paper);
+    }
+    .deck .gain,
+    .game > :is(.hand-count, .recentre) {
+        transition: translate 0.2s var(--ease-paper);
+    }
+    .orb.next::before {
+        opacity: 0.18;
+    }
+    .token-btn.armed {
+        box-shadow:
+            0 2px 0 var(--crimson-deep),
+            0 0 0 4px rgba(200, 69, 47, 0.25);
+    }
+    .fuse.low .end {
+        box-shadow: 0 0 16px 4px rgba(200, 69, 47, 0.6);
+    }
+    .slot.ghost {
+        opacity: 0.5;
+    }
+    .preselected .wound-row[aria-pressed="true"]::after {
+        opacity: 1;
+    }
+    .rail .notice {
+        animation:
+            notice-in 0.25s var(--ease-settle) both,
+            notice-out 0.4s var(--stays) forwards;
+    }
+    .hit:not(.blocked) {
+        animation: slip-in 0.5s var(--ease-paper) both;
+        filter: drop-shadow(0 0 5px rgba(214, 40, 40, 0.75)) var(--lift-1);
+    }
+}

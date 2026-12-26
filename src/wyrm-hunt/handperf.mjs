@@ -20,7 +20,8 @@
 // The board is stopped by default: its software-rendered frames take far longer than a
 // phone's GPU would, and would hide the hand's own cost.
 import { writeFileSync } from "node:fs";
-import { DESKTOP, DRAGON, DRAGON_HAND, PHONE, launch, openScene, serveWidget } from "./jig.mjs";
+import { launchBrowser } from "./browser.mjs";
+import { DESKTOP, DRAGON, DRAGON_HAND, PHONE, openScene, serveWidget } from "./jig.mjs";
 
 const CPU_SLOWDOWN = Number(process.env.SLOWDOWN || 4);
 // a frame slower than this missed at least one 60 Hz refresh
@@ -197,7 +198,7 @@ function topFunctions(profile) {
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!CASES[name]) throw new Error("no case " + name + "; cases: " + Object.keys(CASES).join(", "));
 const { url, close } = await serveWidget();
-const browser = await launch();
+const browser = await launchBrowser();
 try {
     for (const name of wanted.length ? wanted : Object.keys(CASES)) await measure(browser, url, name, CASES[name]);
 } finally {

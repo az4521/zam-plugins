@@ -1,5 +1,5 @@
 // A ragdoll for the dwarves' deaths. It runs only while the falls are made (run.mjs falls); the
-// game plays the recorded result (see dwarf-falls.js).
+// game plays the recorded result (see fallClip in dwarf-clips.js).
 //
 // Each limb is a rigid body, shaped by the mesh vertices its bones move. Joints hold the
 // bodies together at the bones' pivots and keep to a person's range: elbows and knees bend one
@@ -10,6 +10,8 @@
 // Simulation with Extended Position Based Dynamics"): many small steps, each moving the bodies
 // first and then correcting their positions until joints and ground hold.
 import * as THREE from "three";
+import { strongestBone } from "../board/geometry.js";
+import { WORN_NET } from "../board/models.js";
 
 const STEP = 1 / 60;
 const SUBSTEPS = 24;
@@ -23,34 +25,41 @@ const RISE = 0.8;
 const Y = new THREE.Vector3(0, 1, 0);
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-/** The bodies: the bone each follows, the bones whose skin it carries, and its mass. */
+/**
+ * The bodies: the bone each follows, the bones whose skin it carries, and its mass. An upper arm
+ * and a thigh reach on to the joint `to`: most of their skin is under shoulder plates and coat.
+ */
 const BODIES = {
     hips: { bones: ["hips"], mass: 3 },
     chest: { bones: ["chest", "spine"], mass: 4 },
-    head: { bones: ["head"], mass: 2.6 },
-    upperarml: { bones: ["upperarml"], mass: 0.6 },
-    upperarmr: { bones: ["upperarmr"], mass: 0.6 },
+    head: { bones: ["head"], mass: 1.3 },
+    upperarml: { bones: ["upperarml"], to: "lowerarml", mass: 0.6 },
+    upperarmr: { bones: ["upperarmr"], to: "lowerarmr", mass: 0.6 },
     lowerarml: { bones: ["lowerarml", "wristl", "handl"], mass: 0.6 },
     lowerarmr: { bones: ["lowerarmr", "wristr", "handr"], mass: 0.6 },
-    upperlegl: { bones: ["upperlegl"], mass: 0.9 },
-    upperlegr: { bones: ["upperlegr"], mass: 0.9 },
+    upperlegl: { bones: ["upperlegl"], to: "lowerlegl", mass: 0.9 },
+    upperlegr: { bones: ["upperlegr"], to: "lowerlegr", mass: 0.9 },
     lowerlegl: { bones: ["lowerlegl", "footl", "toesl"], mass: 0.8 },
     lowerlegr: { bones: ["lowerlegr", "footr", "toesr"], mass: 0.8 },
 };
+
+/** How soon, per second, the flesh round a joint has its two bodies turning together. */
+const STIFF = 9;
 
 /**
  * The joints. A `cone` joint swings its bone (its own +Y) up to `cone` radians away from
  * `middle` (in the parent bone's frame; by default the way it points in the rest pose) and
  * twists up to `twist` either way. A `hinge` turns about the axis its bone turns about in the
- * character's own clips, as far as it does there.
+ * character's own clips, as far as it does there. Arms are less `stiff` than the rest (see STIFF):
+ * they flop down.
  */
 const JOINTS = [
     { parent: "hips", child: "chest", cone: 0.55, twist: 0.45 },
     { parent: "chest", child: "head", cone: 0.5, twist: 0.7 },
-    { parent: "chest", child: "upperarml", cone: 1.35, twist: 1, middle: vec(0.75, -0.35, 0.55) },
-    { parent: "chest", child: "upperarmr", cone: 1.35, twist: 1, middle: vec(-0.75, -0.35, 0.55) },
-    { parent: "upperarml", child: "lowerarml", hinge: true },
-    { parent: "upperarmr", child: "lowerarmr", hinge: true },
+    { parent: "chest", child: "upperarml", stiff: 3, cone: 1.35, twist: 1, middle: vec(0.75, -0.35, 0.55) },
+    { parent: "chest", child: "upperarmr", stiff: 3, cone: 1.35, twist: 1, middle: vec(-0.75, -0.35, 0.55) },
+    { parent: "upperarml", child: "lowerarml", stiff: 3, hinge: true },
+    { parent: "upperarmr", child: "lowerarmr", stiff: 3, hinge: true },
     { parent: "hips", child: "upperlegl", cone: 0.95, twist: 0.4, middle: vec(0.22, -1, 0.45) },
     { parent: "hips", child: "upperlegr", cone: 0.95, twist: 0.4, middle: vec(-0.22, -1, 0.45) },
     { parent: "upperlegl", child: "lowerlegl", hinge: true },
@@ -69,13 +78,14 @@ const COLLISIONS = [
 ];
 
 class Body {
-    /** A rigid body at bone pose (`at`, `q`), made of `points` (world space). */
-    constructor(name, at, q, points, mass) {
+    /** A rigid body at bone pose (`at`, `q`), made of `points` (world space) and reaching from its bone to the joint `end`, if given. */
+    constructor(name, at, q, points, mass, end) {
         this.name = name;
         this.q = q.clone();
         const inverse = q.clone().invert();
         const local = points.map((p) => p.clone().sub(at).applyQuaternion(inverse));
         const box = new THREE.Box3().setFromPoints(local);
+        if (end) box.expandByPoint(vec()).expandByPoint(end.clone().sub(at).applyQuaternion(inverse));
         this.centre = box.getCenter(vec());
         this.half = box.getSize(vec()).multiplyScalar(0.5);
         // from here on, points and pivots are relative to the centre of mass
@@ -201,7 +211,7 @@ function allowed(joint, relative) {
     return new THREE.Quaternion().setFromUnitVectors(restDirection, direction).multiply(joint.rest).multiply(new THREE.Quaternion().setFromAxisAngle(Y, twist));
 }
 
-/** Every vertex of the dwarf with the bone that carries it (world space, in the current pose). */
+/** Every vertex of the dwarf, without the net on his back, with the bone that carries it (world space, in the current pose). */
 function carriedVertices(root) {
     const byBone = new Map();
     const add = (name, point) => {
@@ -209,15 +219,10 @@ function carriedVertices(root) {
         byBone.get(name).push(point);
     };
     root.traverse((mesh) => {
-        if (!mesh.isMesh) return;
+        if (!mesh.isMesh || mesh.name === WORN_NET) return;
         const position = mesh.geometry.attributes.position;
         if (mesh.isSkinnedMesh) {
-            const { skinIndex, skinWeight } = mesh.geometry.attributes;
-            for (let i = 0; i < position.count; i++) {
-                let best = 0;
-                for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, best)) best = k;
-                add(mesh.skeleton.bones[skinIndex.getComponent(i, best)].name, mesh.getVertexPosition(i, vec()).applyMatrix4(mesh.matrixWorld));
-            }
+            for (let i = 0; i < position.count; i++) add(strongestBone(mesh, i).name, mesh.getVertexPosition(i, vec()).applyMatrix4(mesh.matrixWorld));
             return;
         }
         let bone = mesh.parent;
@@ -260,7 +265,7 @@ function hingeFromClips(clips, bone, rest) {
  * @param {Record<string, { at: number, velocity?: THREE.Vector3, spin?: THREE.Vector3 }>} fall.drops when the thing in each hand slot leaves it
  * @param {(t: number) => number} fall.ground how high the ground under him is
  * @param {number} fall.length seconds
- * @returns {{ frames: Record<string, { q: number[][], p?: number[][] }>, times: number[], lands: number, bodies: Body[] }} `lands`: when his body hits the ground
+ * @returns {{ frames: Record<string, { q: number[][], p?: number[][], s?: number[][] }>, times: number[], lands: number, bodies: Body[] }} each frame's rotations, positions and scales by bone (and of the worn net); `lands`: when his body hits the ground
  */
 export function dropRagdoll(dwarf, clips, fall) {
     const { root, bones, mixer } = dwarf;
@@ -293,8 +298,8 @@ export function dropRagdoll(dwarf, clips, fall) {
 
     const vertices = carriedVertices(root);
     const bodies = {};
-    for (const [name, { bones: from, mass }] of Object.entries(BODIES))
-        bodies[name] = new Body(name, place(name), world(name), from.flatMap((b) => vertices.get(b) || []), mass);
+    for (const [name, { bones: from, to, mass }] of Object.entries(BODIES))
+        bodies[name] = new Body(name, place(name), world(name), from.flatMap((b) => vertices.get(b) || []), mass, to && place(to));
     // what he holds hangs in his hand until it drops
     const held = [];
     for (const slot of Object.keys(fall.drops)) {
@@ -408,9 +413,8 @@ export function dropRagdoll(dwarf, clips, fall) {
         }
         // a body lands with a dull thud: whatever still leaves the ground right after touching it is taken back
         for (const b of touching) if (b.v.y > 0) b.v.y *= 0.6;
-        // joints are stiff with flesh: neighbours soon turn together
         for (const j of joints) {
-            const difference = j.b.w.clone().sub(j.a.w).multiplyScalar(Math.min(1, 9 * h));
+            const difference = j.b.w.clone().sub(j.a.w).multiplyScalar(Math.min(1, (j.stiff || STIFF) * h));
             const ease = j.b.invInertia.length() / (j.a.invInertia.length() + j.b.invInertia.length());
             j.b.w.addScaledVector(difference, -ease);
             j.a.w.addScaledVector(difference, 1 - ease);
@@ -470,6 +474,60 @@ function closestPoints(p0, p1, q0, q1) {
     return [p0.clone().addScaledVector(d1, s), q0.clone().addScaledVector(d2, t)];
 }
 
+/** The middle of his back, from the chest bone (+Z is his front, in the bone's units): there the net hangs on him. */
+const NET_HOLD = vec(0, -0.25, -0.36);
+/** How flat the net lies on the ground, as a share of its depth. */
+const NET_FLAT = 0.12;
+
+/**
+ * The net on the Netter's back. It has no body of its own. Where it meets the ground it gives way: the
+ * more of it would sink in, the flatter and the more level it lies, until it is spread out under him.
+ */
+class WornNet {
+    constructor(mesh) {
+        this.mesh = mesh;
+        const position = mesh.geometry.attributes.position;
+        this.points = Array.from({ length: position.count }, (_, i) => vec().fromBufferAttribute(position, i));
+        // how far it has given way, from 0 to 1; it never rises again
+        this.spread = 0;
+    }
+
+    /** Lays the net out for the chest's present pose, `spread` of the way to flat on the ground, and returns how deep it sinks in. */
+    lay(spread, ground) {
+        const { mesh } = this;
+        const chest = mesh.parent;
+        const up = Y.clone().applyQuaternion(chest.getWorldQuaternion(new THREE.Quaternion()).invert());
+        const level = new THREE.Quaternion().setFromUnitVectors(vec(0, 0, Math.sign(up.z) || 1), up);
+        mesh.quaternion.identity().slerp(level, spread);
+        mesh.scale.set(1, 1, 1 + (NET_FLAT - 1) * spread);
+        mesh.position.copy(NET_HOLD).sub(NET_HOLD.clone().multiply(mesh.scale).applyQuaternion(mesh.quaternion));
+        const lowest = () => {
+            mesh.updateMatrixWorld(true);
+            return this.points.reduce((low, p) => Math.min(low, vec().copy(p).applyMatrix4(mesh.matrixWorld).y), Infinity);
+        };
+        const above = lowest() - ground;
+        if (above < 0 && spread < 1) return -above;
+        // the more it is spread out, the further it also comes down from his back to the ground
+        mesh.position.addScaledVector(up, (-spread * above) / chest.getWorldScale(vec()).y);
+        mesh.updateMatrixWorld(true);
+        return 0;
+    }
+
+    press(ground) {
+        let [enough, tooLittle] = [this.spread, this.spread];
+        if (this.lay(this.spread, ground) > 0) {
+            enough = 1;
+            for (let k = 0; k < 12; k++) {
+                const between = (enough + tooLittle) / 2;
+                if (this.lay(between, ground) > 0) tooLittle = between;
+                else enough = between;
+            }
+        }
+        this.spread = enough;
+        this.lay(enough, ground);
+    }
+}
+
 /** Turns the bodies back into bones, frame by frame. */
 class Recorder {
     constructor({ root, bones }, bodies, held, ground) {
@@ -481,6 +539,11 @@ class Recorder {
         this.moved = ["hips", ...held.map((h) => h.body.name)];
         for (const name of [...this.order, ...held.map((h) => h.body.name), "wristl", "wristr", "handl", "handr", "footl", "footr", "toesl", "toesr"]) this.frames[name] = { q: [] };
         for (const name of this.moved) this.frames[name].p = [];
+        const net = root.getObjectByName(WORN_NET);
+        if (net) {
+            this.net = new WornNet(net);
+            this.frames[WORN_NET] = { q: [], p: [], s: [] };
+        }
     }
 
     record(t) {
@@ -512,10 +575,13 @@ class Recorder {
             // while he still holds it, it may hang over the edge of his base
             if (t > 0.4) lift(body.name, body.q, body.bonePosition(), [lowest.get(body.name)]);
         }
+        this.net?.press(this.ground(t) + SKIN / 2);
         this.times.push(t);
         for (const [name, frame] of Object.entries(frames)) {
-            frame.q.push(bones[name].quaternion.toArray());
-            if (frame.p) frame.p.push(bones[name].position.toArray());
+            const part = bones[name] || this.net.mesh;
+            frame.q.push(part.quaternion.toArray());
+            if (frame.p) frame.p.push(part.position.toArray());
+            if (frame.s) frame.s.push(part.scale.toArray());
         }
     }
 

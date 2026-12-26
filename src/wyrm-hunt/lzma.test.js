@@ -54,4 +54,10 @@ describe("encodeLzma and decodeLzma", () => {
 
         expect(Buffer.from(decoded).equals(Buffer.from(bytes))).toBe(true);
     });
+
+    it("throw when the stream is cut off", () => {
+        const stream = encodeLzma(randomBytes(50_000, 20));
+
+        for (const kept of [0, 4, 100, stream.length >> 1]) expect(() => decodeLzma(stream.subarray(0, kept), 50_000)).toThrow(/damaged/);
+    });
 });

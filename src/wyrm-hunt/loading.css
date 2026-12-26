@@ -2,7 +2,7 @@
    progress bar. The build puts these styles in the page's head, outside the packed script, so
    the screen shows while the game unpacks or downloads. ui/loading.js moves the bar. */
 
-/* the title's font; style.css uses it too */
+/* the title's font; style/base.css uses it too */
 @font-face {
     font-family: "Almendra SC";
     font-weight: 400;

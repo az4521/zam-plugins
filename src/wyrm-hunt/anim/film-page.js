@@ -3,12 +3,14 @@
 // crossfades and effects included.
 import * as THREE from "three";
 import { create } from "wyrm-board";
+import { castAfter } from "../ui/scenes.js";
 import { SCENES } from "./film-scenes.js";
 
+/** As in the game (ui/state.js). */
 const DWARVES = [
-    { name: "Archer", letter: "A", colour: "#3f7fb0" },
-    { name: "Warden", letter: "W", colour: "#b08a3f" },
-    { name: "Netter", letter: "N", colour: "#5f9a4a" },
+    { name: "Archer", letter: "A", colour: "#3f8f5a" },
+    { name: "Warden", letter: "W", colour: "#c9a227" },
+    { name: "Netter", letter: "N", colour: "#3d6fb0" },
 ];
 
 /** Replaces the page's random numbers with a fixed sequence, so every film of a scene is the same. */
@@ -21,7 +23,7 @@ function seedRandom() {
 }
 
 seedRandom();
-const stage = document.getElementById("stage");
+const stage = document.getElementById("stage") || document.body.appendChild(Object.assign(document.createElement("div"), { style: "position:relative;width:800px;height:520px" }));
 const board = await create(stage, { dwarves: DWARVES, allowEmulated: true });
 // the film steps the board itself (see record)
 board.renderer.setAnimationLoop(null);
@@ -33,12 +35,18 @@ board.adjustResolution = () => {};
 
 /** Shows only the figures and their effects, brightly lit on bare ground: quicker to draw, and faults are easier to see. */
 function showPlain() {
-    const { scene, dragon, dwarves, fire, camera, renderer, composer } = board;
-    const kept = new Set([dragon.figure, fire.points, ...dwarves.map((d) => d.figure)]);
+    const { scene, dragon, dwarves, crew, ghosts, bases, fire, camera, renderer, composer, weather, particles } = board;
+    // what flies from a blow, and the fire; an older checkout (SOURCE) adds the first to the scene as it needs it, and has points for the second.
+    // Its dwarves and bases are drawn figure by figure
+    const kept = new Set([dragon.figure, crew, ghosts, bases, fire.mesh || fire.points, particles?.mesh, ...dwarves.map((d) => d.figure)]);
     for (const object of scene.children) if (!object.isLight && !kept.has(object)) object.visible = false;
+    // the weather shows its own parts again in every frame; an older checkout (SOURCE) has none
+    for (const effect of Object.keys(weather?.effects || {})) weather.effects[effect] = false;
     scene.background = new THREE.Color("#3a4048");
     scene.fog.near = 1e5;
     scene.fog.far = 1e6;
+    // an older checkout (SOURCE) has none
+    if (board.mist) board.mist.amount = 0;
     const light = new THREE.DirectionalLight("#ffffff", 2);
     light.position.set(5, 6, 6);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshLambertMaterial({ color: "#5d6b4a" }));
@@ -55,15 +63,23 @@ if (new URLSearchParams(location.search).has("plain")) showPlain();
 
 let now = 0;
 
+/** A scene's game, with what it leaves out. */
+function gameOf({ game }) {
+    const { dragon, dwarves, ...world } = structuredClone(game);
+    return { ...world, dragon: { netted: false, left: 11, wounds: [0, 0, 0, 0], ...dragon }, dwarves: dwarves.map((d) => ({ hp: 3, alive: true, ...d })) };
+}
+
 /** What the board shows of a scene's game: its `game` with the fields the game always sends. */
 function viewOf(game, snap) {
     return {
         snap,
-        dragon: { netted: false, left: 11, ...game.dragon },
-        dwarves: game.dwarves.map((d) => ({ hp: 3, alive: true, ...d })),
+        dragon: game.dragon,
+        dwarves: game.dwarves,
         targetHexes: [],
         targetDwarves: [],
         hover: null,
+        tide: game.tide,
+        progress: game.progress,
     };
 }
 
@@ -86,7 +102,7 @@ window.openScene = (name, width, height, view) => {
     seedRandom();
     board.resetEnding();
     board.resize();
-    const game = structuredClone(scene.game);
+    const game = gameOf(scene);
     running = { scene, game, t: 0, next: 0 };
     board.update(viewOf(game, true));
     placeCamera(scene.views[view] || Object.values(scene.views)[0]);
@@ -108,13 +124,21 @@ function step(dt, draw) {
 }
 
 /** Plays the next 60th of a second of the open scene, with the moves due in it. */
-function advance(draw) {
+export function advance(draw) {
     const { scene, game } = running;
     while (running.next < scene.moves.length && scene.moves[running.next].at <= running.t + 1e-6) {
         const move = scene.moves[running.next++];
+        const { dragon, dwarves } = castAfter(game, move.fx);
+        Object.assign(game, { dragon, dwarves });
         move.change?.(game);
         board.play(move.fx, move.winner, move.reason, () => {});
+        const { reset } = board;
+        // the board would jump there, and the film show nothing of the move
+        board.reset = () => {
+            throw new Error(`the game after the move at ${move.at} s does not follow from its effects`);
+        };
         board.update(viewOf(game, false));
+        board.reset = reset;
     }
     step(1 / 60, draw);
     running.t += 1 / 60;

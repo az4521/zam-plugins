@@ -1,0 +1,919 @@
+/* ==== Cards and the hand ============================================================================ */
+
+/* One design at any size: everything inside is in em, and the font size follows the card width.
+   The frame is in the side's colour; the picture takes three fifths of the card and a parchment
+   panel below lists the options, each with its icon seal, name and value. */
+.card {
+    /* a held finger opens the card's details, not the browser's text or image menu */
+    -webkit-touch-callout: none;
+    user-select: none;
+    --side: var(--crimson);
+    --side-hi: var(--crimson-hi);
+    --side-deep: var(--crimson-deep);
+    position: relative;
+    display: block;
+    width: var(--cw);
+    height: calc(var(--cw) * 1.4);
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: calc(var(--cw) * 0.075);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    flex: none;
+}
+.card.dwarves {
+    --side: var(--woad);
+    --side-hi: var(--woad-hi);
+    --side-deep: var(--woad-deep);
+}
+/* the card's own button covers it; the option buttons are its siblings */
+.card-press {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.8em;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: inherit;
+    cursor: inherit;
+}
+/* the shadow on the table: `near` is the tight one of a card that lies there, `far` the wide,
+   soft one of a raised card. view/handMotion.js crosses from one to the other. Each is a layer
+   of its own, drawn once: moving and fading it repaints nothing */
+.card .near,
+.card .far {
+    position: absolute;
+    inset: 0 0 -2px;
+    pointer-events: none;
+}
+.card .near {
+    border-radius: 0.8em;
+    box-shadow:
+        0 0 4px rgba(0, 0, 0, 0.55),
+        0 1px 1px rgba(30, 16, 6, 0.7),
+        0 3px 6px rgba(0, 0, 0, 0.45);
+    will-change: opacity;
+}
+.card .far {
+    will-change: transform, opacity;
+    opacity: 0;
+}
+.card .far::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 0.8em;
+    background: rgba(0, 0, 0, 0.75);
+    filter: blur(0.8em);
+}
+/* the cut edge of the thick stock, seen below the card */
+.card .edge {
+    position: absolute;
+    inset: 0;
+    translate: 0 2px;
+    clip-path: var(--torn, inset(0 round 0.8em));
+    /* light along the lower side and round its corners; inside the nicks above, it lies in shadow */
+    background: linear-gradient(to top, #c2a97c 0.9em, #57452d 1.1em);
+}
+/* against a glow the edge must stay darker than the light behind it */
+.card.sel .edge,
+.card.asked .edge,
+.card.spend .edge {
+    background: #7a6442;
+}
+.card .stock {
+    position: absolute;
+    inset: 0;
+    clip-path: var(--torn, inset(0 round 0.8em));
+    background:
+        var(--fibres),
+        radial-gradient(120% 80% at 50% 20%, var(--side-hi), var(--side) 55%, var(--side-deep));
+    background-size: 220px, 100% 100%;
+}
+.card .stock::before {
+    content: "";
+    position: absolute;
+    inset: 0.22em;
+    border: 0.07em solid rgba(244, 216, 138, 0.55);
+    border-radius: 0.6em;
+}
+.card .face {
+    position: absolute;
+    inset: 0.48em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.32em;
+}
+.card .art {
+    position: relative;
+    flex: 0 0 62%;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 0.45em;
+    /* until the picture is there: its dark stone in the side's light, and the card's symbol */
+    background:
+        radial-gradient(90% 55% at 50% 100%, color-mix(in srgb, var(--side) 45%, transparent), transparent),
+        linear-gradient(#2d2e30, #151413);
+    color: rgba(220, 196, 150, 0.4);
+}
+.card .art img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.card .art > .icon {
+    width: 50%;
+    height: 50%;
+}
+.card .art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+        inset 0 0 0 0.1em rgba(20, 8, 4, 0.7),
+        inset 0 0 0 0.18em rgba(244, 216, 138, 0.45),
+        inset 0 0 1em rgba(20, 10, 4, 0.35);
+}
+.card .text {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.12em;
+    padding: 0.25em 0.45em;
+    border-radius: 0.45em;
+    background:
+        var(--fibres),
+        linear-gradient(var(--paper-0), var(--paper-1) 70%, var(--paper-2));
+    background-size: 220px, 100% 100%;
+    box-shadow: inset 0 0 0 0.07em rgba(20, 8, 4, 0.35);
+}
+/* an option: its seal, its name and its value, in one line from the left. Everything that says
+   what the option does sits at the left, so it stays readable when the next card covers the
+   right of this one */
+.card .opt {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+}
+.card .opt .wax {
+    flex: none;
+    --size: 1.8em;
+}
+.card .opt .name {
+    font: 700 1.12em/1.1 "Almendra", serif;
+}
+.card .opt .val {
+    font-size: 1.4em;
+    line-height: 1;
+    color: var(--side-deep);
+}
+.card .text.single .opt .wax {
+    --size: 2.2em;
+}
+.card .text.single .opt .name {
+    font-size: 1.3em;
+}
+.card .text.single .opt .val {
+    font-size: 1.65em;
+}
+.card .or {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    margin: 0 0.2em;
+    color: var(--ink-2);
+    font: italic 0.7em/1 "Almendra", serif;
+}
+.card .or::before,
+.card .or::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--rule);
+}
+/* an option the game has taken away (a dead dwarf's, a power lost to wounds or the net) */
+.card .opt.lost {
+    opacity: 0.5;
+}
+.card .opt.lost .name {
+    text-decoration: line-through 0.12em var(--crimson);
+}
+.card .opt.lost .wax {
+    filter: grayscale(1);
+}
+/* the cost: one ember orb is one action; a hollow ring means the card is free */
+/* the cost sits in the frame's top left corner, just over its edge */
+.card .cost {
+    position: absolute;
+    left: 0.15em;
+    top: 0.15em;
+    z-index: 2;
+    --size: 1.6em;
+}
+.card.dim {
+    cursor: not-allowed;
+}
+.card.dim .edge,
+.card.dim .stock,
+.card.dim .art > :not(.tag),
+.card.dim .text,
+.card.dim .cost {
+    filter: grayscale(0.85) brightness(0.78);
+}
+/* why it is greyed: a dark tag on the lower edge of the picture, at the left. It is narrower where cards lie over each
+   other, so that the next one covers none of it */
+.card .tag {
+    position: absolute;
+    left: 0;
+    bottom: 0.5em;
+    z-index: 1;
+    max-width: 82%;
+    padding: 0.15em 0.4em 0.25em;
+    border-radius: 0 0.35em 0.35em 0;
+    background: rgba(26, 18, 12, 0.94);
+    box-shadow:
+        inset 0 0 0 1px rgba(243, 230, 200, 0.28),
+        0 1px 4px rgba(0, 0, 0, 0.5);
+    color: #f6ead0;
+    font: 700 max(12px, 1.12em) / 1.1 "Almendra", serif;
+}
+:where([data-shape="wide"], [data-shape="tall"]) .card .tag {
+    max-width: 100%;
+}
+.hand.crowded .tag {
+    max-width: 5.4em;
+}
+/* on a square screen, where only seven and eight cards are crowded, a long name alone on a card is as small as one of two:
+   else the next card covers its value ("Crossbow 1") */
+:where([data-shape="square"][data-cards="large"]) .hand.crowded .text.single .opt.long {
+    .wax {
+        --size: 1.8em;
+    }
+    .name {
+        font-size: 1.12em;
+    }
+    .val {
+        font-size: 1.4em;
+    }
+}
+/* the cards that have a use for the figure the player has just tapped glow, and the others step back */
+.card.asked .card-press {
+    filter: drop-shadow(0 0 1px var(--gilt-hi)) drop-shadow(0 0 0.2em var(--gilt-hi)) drop-shadow(0 0 0.6em rgba(244, 216, 138, 0.7));
+}
+.card.unasked .card-press {
+    filter: brightness(0.6);
+}
+/* a picked card glows gold */
+.card.sel .card-press {
+    filter: drop-shadow(0 0 0.2em var(--gilt-hi)) drop-shadow(0 0 0.6em rgba(244, 216, 138, 0.7));
+}
+/* a picked card with two options: a glowing square for each above it, edge to edge across the
+   card's width. The light gathers at the gap between them and fades outwards; the hovered one
+   brightens and grows. */
+.card .choices {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    z-index: 4;
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 0.6em;
+    /* one soft oval of light around the divider, reaching about a third into each square */
+    background: radial-gradient(ellipse 34% 62% at 50% 50%, rgba(255, 206, 92, 0.5), rgba(255, 190, 70, 0.18) 55%, transparent 100%);
+    animation: choices-in 0.25s var(--ease-settle) both;
+}
+/* the divider: a thin line of light in the gap, stopping short of the card */
+.card .choices::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 8%;
+    bottom: 8%;
+    z-index: 1;
+    width: 3px;
+    translate: -50% 0;
+    border-radius: 2px;
+    background: linear-gradient(transparent, var(--gilt-hi) 20%, #fff6d8 50%, var(--gilt-hi) 80%, transparent);
+    box-shadow: 0 0 0.6em 0.2em rgba(255, 214, 110, 0.9);
+    pointer-events: none;
+}
+.card .choice {
+    position: relative;
+    flex: 1;
+    aspect-ratio: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2em;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #fff4d6;
+    font: 700 1.1em "Almendra", serif;
+    text-shadow:
+        0 1px 2px #1a0e04,
+        0 0 6px #1a0e04,
+        0 0 12px rgba(26, 14, 4, 0.8);
+    cursor: pointer;
+    transition: scale 0.15s var(--ease-settle);
+}
+/* the hovered square: more light, spreading out from the divider's side */
+.card .choice::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(ellipse 85% 70% at var(--from) 50%, rgba(255, 214, 96, 0.55), rgba(255, 180, 60, 0.2) 50%, transparent 100%);
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+}
+.card .choice:first-child {
+    --from: 100%;
+    transform-origin: 100% 100%;
+}
+.card .choice:last-child {
+    --from: 0%;
+    transform-origin: 0% 100%;
+}
+.card .choice:hover,
+.card .choice:focus-visible {
+    scale: 1.08;
+    outline: none;
+}
+.card .choice:hover::before,
+.card .choice:focus-visible::before {
+    opacity: 1;
+}
+.card .choice .wax {
+    --size: 2.4em;
+}
+.card .choice .num {
+    margin-left: 0.3em;
+    font-size: 1.1em;
+}
+@keyframes choices-in {
+    from {
+        opacity: 0;
+        translate: 0 0.8em;
+    }
+}
+/* a card picked to throw away: a red ink cross */
+.card.discard::after {
+    content: "";
+    position: absolute;
+    inset: 14% 14% 30%;
+    z-index: 3;
+    background:
+        linear-gradient(45deg, transparent 45%, rgba(168, 20, 28, 0.85) 45%, rgba(168, 20, 28, 0.85) 55%, transparent 55%),
+        linear-gradient(-45deg, transparent 45%, rgba(168, 20, 28, 0.85) 45%, rgba(168, 20, 28, 0.85) 55%, transparent 55%);
+    animation: stamp-in 0.3s var(--ease-settle) both;
+}
+/* a Guard or Shield a block would spend: a blue glow */
+.card.spend .card-press {
+    filter: drop-shadow(0 0 0.25em #9fd0ff) drop-shadow(0 0 0.7em rgba(106, 156, 192, 0.8));
+}
+@keyframes stamp-in {
+    from {
+        transform: scale(1.5) rotate(-8deg);
+        opacity: 0;
+    }
+}
+
+/* the hand, and the layer in the same place for the cards that leave it. view/handLayout.js
+   says where each card belongs, and view/handMotion.js moves it there */
+.game .hand,
+.game .leaving {
+    position: absolute;
+    /* above the deck, so the option squares of a picked card at the right end are not hidden by it */
+    z-index: 1;
+    inset: var(--hand);
+    pointer-events: none;
+}
+.hand .card,
+.leaving .card {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    margin-left: calc(var(--cw) / -2);
+    transform-origin: 50% 100%;
+    /* each card is its own compositor layer: moving, turning or fading it repaints nothing */
+    will-change: transform, opacity;
+}
+.hand .card {
+    pointer-events: auto;
+    touch-action: none;
+}
+/* the room a card rose from still belongs to it: else it would drop from under a pointer near
+   its lower edge, and rise again, and so on. It is always there and only stops taps while the
+   card is raised: adding it on every hover would lay the page out each time */
+.hand .card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: calc(var(--cw) * 0.4);
+    pointer-events: none;
+}
+.hand .card.raised::before {
+    pointer-events: auto;
+}
+/* a card's back covers its face while it lies face down */
+.card .cover {
+    position: absolute;
+    inset: 0;
+    display: none;
+}
+.card.covered .cover {
+    display: block;
+}
+.card.covered .card-press {
+    opacity: 0;
+}
+/* a card still on the deck must not catch the tap that draws the next two */
+.hand .card.covered {
+    pointer-events: none;
+}
+#app > section.game > .leaving {
+    pointer-events: none;
+}
+.leaving .card::after {
+    animation: none !important;
+}
+/* while the player picks a hex the hand sinks by as much as the picked card rises, so the card
+   stays off the board. The cards glide after it: followSink in view/handLayout.js, which looks again only when a
+   class of the game or its rail changed, so only those may lower the hand */
+.game .hand {
+    --sink: calc(var(--cw) * 0.48);
+}
+.game .rail.aiming ~ .hand {
+    translate: 0 var(--sink);
+}
+/* the wound choice takes the hand's place (style/decisions.css): the cards glide off the screen until it is made */
+.game .rail.wounding ~ .hand {
+    translate: 0 calc(var(--cw) * 1.7);
+    visibility: hidden;
+    transition: visibility 0s 0.4s;
+}
+/* a second click must not put back the card on its way out */
+.game .rail.wounding ~ .hand .card,
+.game .rail.wounding ~ .hand .card::before {
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .card .choices,
+    .card.discard::after {
+        animation-timing-function: var(--ease-paper);
+    }
+}
+/* a dragged card: an arrow runs from it to the pointer (view/aimArrow.js), parchment while there
+   is no target under it, gold leaf over one. The prompts make way for it */
+.aim-arrow {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.aim-arrow path {
+    fill: var(--paper-1);
+    stroke: var(--ink);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+.aim-arrow.lit path {
+    /* gold leaf between --gilt, too dull here, and --gilt-hi, too like the parchment */
+    fill: #e9b649;
+    stroke-width: 4;
+}
+.game.dragging .rail > * {
+    visibility: hidden;
+}
+.game.dragging .hand .card {
+    cursor: grabbing;
+}
+/* the hand sinks for every dragged card, also for one that has yet to ask for its option */
+.game.dragging .rail ~ .hand {
+    translate: 0 var(--sink);
+}
+.hand .empty {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    translate: -50% 0;
+    margin: 0;
+    padding: 6px 14px;
+    border-radius: 6px;
+    background: rgba(18, 12, 8, 0.7);
+    color: var(--paper-1);
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+/* the deck, with room for its tab and its tags */
+.game .pile {
+    position: absolute;
+    inset: var(--deck);
+    /* its own layer, under the hand: the deck's tags must not show through a picked card's options */
+    z-index: 0;
+    padding: 14px 10px 8px 0;
+}
+/* the gaps around the deck let taps through to the board; "#app > section > *" would catch them */
+#app > section.game > .pile {
+    pointer-events: none;
+}
+.pile > * {
+    pointer-events: auto;
+}
+.game > .recentre {
+    position: absolute;
+    inset: var(--recentre);
+    width: auto;
+    height: auto;
+    animation: recentre-in 0.25s var(--ease-settle);
+}
+@keyframes recentre-in {
+    from {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+}
+.game .hand-count {
+    position: absolute;
+    inset: var(--hand-count);
+    width: fit-content;
+    height: fit-content;
+    margin: auto auto 0;
+}
+.hand-count {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    font-size: 15px;
+    --paper-radius: 3px;
+}
+.hand-count .icon {
+    width: 16px;
+    height: 16px;
+    color: var(--ink-3);
+}
+.hand-count.full .num {
+    color: var(--crimson);
+}
+.deck {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+.deck[aria-disabled="true"] {
+    cursor: default;
+}
+:is(.deck, .cover) .back {
+    --side: var(--crimson);
+    --side-hi: var(--crimson-hi);
+    --side-deep: var(--crimson-deep);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    border: 3px solid var(--side);
+    /* a printed lattice on flat card stock in the side's deep colour */
+    background:
+        var(--fibres),
+        repeating-linear-gradient(45deg, rgba(232, 211, 160, 0.09) 0 1px, transparent 1px 10px),
+        repeating-linear-gradient(-45deg, rgba(232, 211, 160, 0.09) 0 1px, transparent 1px 10px),
+        color-mix(in srgb, var(--side) 45%, var(--side-deep));
+    background-size: 220px, auto, auto, auto;
+    box-shadow:
+        inset 0 0 0 2px var(--side-deep),
+        0 1px 0 rgba(40, 22, 8, 0.5),
+        0 4px 8px rgba(0, 0, 0, 0.3);
+    transition: transform 0.2s var(--ease-paper);
+}
+:is(.deck, .cover).dwarves .back {
+    --side: var(--woad);
+    --side-hi: var(--woad-hi);
+    --side-deep: var(--woad-deep);
+}
+/* a thin gilt frame inside the edge */
+:is(.deck, .cover) .back::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border: 1px solid rgba(232, 211, 160, 0.35);
+    border-radius: 5px;
+}
+.deck .back {
+    transition: transform 0.45s var(--ease-spring);
+}
+.deck .back:nth-child(1) {
+    transform: translate(5px, 5px) rotate(3deg);
+}
+.deck .back:nth-child(2) {
+    transform: translate(2px, 2px) rotate(-2deg);
+}
+/* the medallion: a printed ring holding the side's emblem in pale ink */
+:is(.deck, .cover) .emblem {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 64%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    color: #e3cf9f;
+    background: var(--side);
+    box-shadow:
+        0 0 0 2px #b99a5c,
+        0 0 0 4px color-mix(in srgb, var(--side) 45%, var(--side-deep)),
+        0 0 0 5px rgba(185, 154, 92, 0.55);
+}
+:is(.deck, .cover) .emblem .icon {
+    grid-area: 1 / 1;
+    width: 66%;
+    height: 66%;
+}
+:is(.deck, .cover) .emblem .icon.under {
+    width: 88%;
+    height: 88%;
+    opacity: 0.55;
+}
+.deck .back:nth-child(3) {
+    transform: translate(0, 0) rotate(0deg);
+}
+/* under a mouse the cards fan out, 7 degrees from one to the next. They turn on their lower left corners, so none
+   sinks below the deck: the shifts make up for the turn around the middle */
+@media (hover: hover) and (pointer: fine) {
+    .deck:hover .back:nth-child(1) {
+        transform: translate(0, 0) rotate(0deg);
+    }
+    .deck:hover .back:nth-child(2) {
+        transform: translate(-8.9%, -4%) rotate(-7deg);
+    }
+    .deck:hover .back:nth-child(3) {
+        transform: translate(-18.4%, -7.1%) rotate(-14deg);
+    }
+    /* what lies on the deck and above it makes way for the top card's corner, on the same spring */
+    .deck:hover .gain {
+        translate: -50% calc(var(--cw) * -0.15);
+    }
+    .game:has(.deck:hover) > :is(.hand-count, .recentre) {
+        translate: 0 calc(var(--cw) * -0.15);
+    }
+    /* here the count stands beside the deck, and nothing comes near the button */
+    :where([data-shape="square"], [data-shape="tall"]) .game:has(.deck:hover) > .hand-count {
+        translate: -10px 0;
+    }
+}
+.game > :is(.hand-count, .recentre) {
+    transition: translate 0.45s var(--ease-spring);
+}
+.deck.ready .back:nth-child(3) {
+    box-shadow:
+        inset 0 0 0 2px var(--paper-1),
+        0 0 0 2px var(--gilt-hi),
+        0 0 14px rgba(244, 216, 138, 0.55);
+}
+.deck .count-tag {
+    position: absolute;
+    right: -9px;
+    bottom: -7px;
+    z-index: 3;
+    padding: 2px 8px;
+    font-size: 15px;
+    --paper-radius: 3px;
+}
+/* what a tap gives: one action for two cards, as a tab on the deck's top edge. It fades
+   while drawing is not possible */
+.deck .gain {
+    position: absolute;
+    left: 50%;
+    top: -11px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 6px;
+    translate: -50% 0;
+    font-size: 14px;
+    line-height: 1;
+    white-space: nowrap;
+    opacity: 0.6;
+    transition:
+        opacity 0.2s,
+        translate 0.45s var(--ease-spring);
+    --paper-radius: 3px;
+}
+.deck.ready .gain {
+    opacity: 1;
+}
+.deck .gain .orb {
+    --size: 14px;
+}
+.deck .gain .icon {
+    width: 14px;
+    height: 14px;
+}
+
+/* ==== Card details (a long press on a card) ========================================================== */
+
+.card-detail {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    /* the finger that opened it is still down: it must not start selecting the text */
+    -webkit-touch-callout: none;
+    user-select: none;
+    display: grid;
+    place-items: center;
+    padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
+    background: rgba(18, 12, 8, 0.86);
+    animation: detail-in 0.2s var(--ease-settle) both;
+}
+@keyframes detail-in {
+    from {
+        opacity: 0;
+    }
+}
+.card-detail:focus {
+    outline: none;
+}
+.card-detail .sheet {
+    width: min(360px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 10px 10px 14px;
+    border-radius: 14px;
+    border: 3px solid var(--crimson-deep);
+    background:
+        var(--fibres),
+        linear-gradient(var(--paper-0), var(--paper-1) 70%, var(--paper-2));
+    background-size: 220px, 100% 100%;
+    color: var(--ink);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+}
+.card-detail .sheet.dwarves {
+    border-color: var(--woad-deep);
+}
+.card-detail .art {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    margin-bottom: 8px;
+    border-radius: 8px;
+}
+.card-detail .opt {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 10px;
+    padding: 4px 4px 0;
+    --size: 34px;
+}
+.card-detail h3 {
+    margin: 2px 0 2px;
+    font: 400 21px "Almendra SC", serif;
+    color: var(--crimson-deep);
+}
+.card-detail .dwarves h3 {
+    color: var(--woad-deep);
+}
+.card-detail p {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.35;
+}
+.card-detail .or {
+    margin: 6px 0 2px;
+    font-size: 14px;
+    font-style: italic;
+    text-align: center;
+    color: var(--ink-3);
+}
+.card-detail .cost {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 8px 4px 0;
+    border-top: 1px dashed var(--rule);
+    font-size: 15px;
+    color: var(--ink-2);
+    --size: 18px;
+}
+
+/* on a small card its own scale makes the options too small to read: they get a fixed size */
+:where([data-cards="small"]) {
+    /* the option squares stay as wide as a finger */
+    .card .choices {
+        left: -5px;
+        right: -5px;
+    }
+    .card .choice {
+        font-size: 13px;
+    }
+    .card .choice .wax {
+        --size: 28px;
+    }
+    /* the picture gives way to the texts */
+    .card .art {
+        flex: 0 1 62%;
+    }
+    .card .text {
+        flex: 1 0 auto;
+        padding: 2px 6px;
+        font-size: 11px;
+    }
+    .card .opt {
+        gap: 4px;
+    }
+    .card .opt .wax,
+    .card .text.single .opt .wax {
+        --size: 17px;
+    }
+    .card .opt .name,
+    .card .text.single .opt .name {
+        font-size: 12px;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+    }
+    .card .opt .val,
+    .card .text.single .opt .val {
+        font-size: 15px;
+    }
+    .card .text .opt.long {
+        gap: 2px;
+        .wax {
+            --size: 14px;
+        }
+        .name {
+            font-size: 11px;
+        }
+        .val {
+            font-size: 13px;
+        }
+    }
+    .card .choice .name.long {
+        font-size: 10.5px;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        /* clear of the light between the two */
+        translate: -5px 0;
+    }
+    .card .choice:last-child .name.long {
+        translate: 5px 0;
+    }
+    /* the next card covers so much of each that its value would hide */
+    .hand.crowded .opt .wax {
+        display: none;
+    }
+}
+
+:where([data-shape="tall"], [data-shape="square"]) {
+    .game .pile {
+        padding: 0 12px 2px 0;
+    }
+    .game .hand-count {
+        margin: auto 0 0 auto;
+    }
+    .deck .gain {
+        top: -2px;
+    }
+    .deck .count-tag {
+        bottom: -2px;
+    }
+}
+:where([data-shape="tall"]) {
+    /* the wheel lifts a picked card less, and does not make it grow */
+    .game .hand {
+        --sink: calc(var(--cw) * 0.24);
+    }
+}
+:where([data-shape="short"]) {
+    /* there is no room for the board above the hand: while the player picks a hex, only the
+       picked card shows its top */
+    .game .hand {
+        --sink: calc(var(--cw) * 1.4 + 14px);
+    }
+}

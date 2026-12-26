@@ -1,0 +1,818 @@
+/* ==== The wound choice ========================================================================== */
+
+/* a sheet in the place of the hand, which sinks (style/cards.css): the armour, and below it the three parts to choose from side by side */
+.game .wound-choice {
+    position: absolute;
+    inset: var(--hand);
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    width: 560px;
+    max-width: calc(100vw - 16px - 2 * max(var(--safe-left), var(--safe-right)));
+    height: fit-content;
+    margin: auto auto 0;
+    padding: 7px 7px 6px;
+    animation: slip-in 0.3s var(--ease-paper);
+}
+/* only the ink changes when a wound moves, under a steady outline */
+.wound-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    /* the names of the three stand in one line, however long the texts below them are */
+    align-content: start;
+    align-items: center;
+    gap: 2px 5px;
+    min-height: 54px;
+    padding: 5px 8px 3px;
+    border: 0;
+    border-radius: 6px;
+    background: rgba(214, 166, 70, 0.2);
+    box-shadow: inset 0 0 0 1.5px rgba(140, 100, 32, 0.6);
+    color: var(--ink);
+    text-align: left;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+.wound-row > .icon {
+    width: 16px;
+    height: 16px;
+}
+.wound-row .name {
+    font-size: 17px;
+    font-weight: 700;
+}
+.wound-row .effect {
+    grid-area: 2 / 1 / auto / -1;
+    font-size: 15px;
+    text-wrap: balance;
+}
+.wound-row .slots {
+    grid-area: 1 / -2;
+    display: flex;
+    gap: 4px;
+    padding-top: 2px;
+}
+/* the armour, in one line behind the dragon's seal */
+.wound-row:first-child {
+    grid-column: 1 / -1;
+    grid-template-columns: 30px auto auto 1fr auto;
+    align-content: center;
+    min-height: 44px;
+    padding-block: 3px;
+}
+.wound-row .wax {
+    --size: 28px;
+}
+.wound-row:first-child .effect {
+    grid-area: 1 / 4;
+}
+@media (hover: hover) and (pointer: fine) {
+    .wound-row:not([aria-disabled="true"]):hover {
+        background: rgba(214, 166, 70, 0.4);
+    }
+}
+.wound-row[aria-pressed="true"] {
+    background: rgba(158, 42, 30, 0.12);
+    box-shadow: inset 0 0 0 2px var(--crimson);
+}
+.wound-row[aria-pressed="true"] .effect {
+    color: var(--crimson-deep);
+}
+/* as in the ledger: about to be lost */
+.wound-row.losing .name {
+    color: var(--crimson-deep);
+    text-decoration: line-through dashed 1.5px var(--crimson);
+}
+/* it takes no wound; a tap says why */
+.wound-row[aria-disabled="true"] {
+    background: rgba(91, 68, 41, 0.12);
+    box-shadow: none;
+    color: color-mix(in srgb, var(--ink), var(--ink-2));
+    cursor: not-allowed;
+}
+.wound-row[aria-disabled="true"]:not(:first-child) .name {
+    text-decoration: line-through 1.5px var(--crimson);
+}
+/* where the hand is tall enough the four parts are rows, one below the other */
+@media (min-height: 760px) {
+    :where([data-shape="wide"]) {
+        .game .wound-choice {
+            grid-template-columns: 1fr;
+            gap: 4px;
+            width: 470px;
+        }
+        /* the three stand in behind the dragon's seal */
+        .wound-choice .wound-row {
+            grid-template-columns: 34px 24px 5em 1fr auto;
+            align-content: center;
+            min-height: 46px;
+            padding: 0 12px;
+        }
+        .wound-row > .icon {
+            grid-area: 1 / 2;
+            width: 22px;
+            height: 22px;
+        }
+        .wound-row .name {
+            grid-area: 1 / 3;
+        }
+        .wound-choice .wound-row .effect {
+            grid-area: 1 / 4;
+        }
+    }
+}
+.preselected .wound-row[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 3px var(--gilt-hi), 0 0 0 1px var(--crimson);
+    pointer-events: none;
+    opacity: 0;
+    animation: wound-flash 0.5s ease-in-out 0.3s 2;
+}
+@keyframes wound-flash {
+    50% {
+        opacity: 1;
+    }
+}
+
+/* ==== An attack to answer ======================================================================= */
+
+/* an incoming attack: a dark slip per hit, a row in the rail: who is hit, by what, for how much, and Block */
+.hits {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+}
+.hit {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0 14px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 10px;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    filter: var(--lift-1);
+    animation:
+        slip-in 0.5s var(--ease-paper) both,
+        threat 1.6s ease-in-out infinite;
+    transition: transform 0.2s var(--ease-settle);
+}
+/* it only says what is coming; a tap says why it can't be blocked */
+.hit[aria-disabled="true"] {
+    cursor: default;
+    animation: slip-in 0.5s var(--ease-paper) both;
+}
+.hit.blockable:hover {
+    transform: translateY(-1px);
+}
+@keyframes threat {
+    50% {
+        filter: drop-shadow(0 0 5px rgba(214, 40, 40, 0.75)) var(--lift-1);
+    }
+}
+.hit .portrait {
+    grid-area: 1 / 1 / span 2;
+    position: relative;
+}
+.hit .face {
+    --size: 36px;
+    font-size: 17px;
+}
+.hit .dmg {
+    position: absolute;
+    right: -9px;
+    bottom: -4px;
+    --size: 23px;
+    font-size: 12px;
+}
+.hit .name {
+    grid-area: 1 / 2;
+    align-self: end;
+    font: 400 16px/1.1 "Almendra SC", serif;
+    letter-spacing: 0.04em;
+}
+.hit .by {
+    grid-area: 2 / 2;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14px;
+    line-height: 1.2;
+    color: var(--paper-2);
+}
+.hit .by .icon {
+    width: 14px;
+    height: 14px;
+    color: #ff9a6a;
+}
+/* the words need its room: what with, and by whom */
+.hit .by:has(b) .icon {
+    display: none;
+}
+.hit .by {
+    white-space: nowrap;
+}
+/* the slip itself is the button; this label shows that a tap blocks the hit */
+.hit .call {
+    grid-area: 1 / 3 / span 2;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 16px;
+    pointer-events: none;
+}
+.hit .call .icon {
+    width: 18px;
+    height: 18px;
+}
+.hit:hover .call {
+    filter: brightness(1.15);
+}
+/* blocked: a blue ink stamp in the label's place */
+.hit .stamp {
+    grid-area: 1 / 3 / span 2;
+    display: none;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border: 2px solid var(--woad-hi);
+    border-radius: 5px;
+    background: rgba(27, 58, 82, 0.85);
+    color: #cfe6ff;
+    font: 400 15px "Almendra SC", serif;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    rotate: -5deg;
+}
+.hit.blocked {
+    animation: none;
+    filter: drop-shadow(0 0 5px rgba(106, 156, 192, 0.7)) var(--lift-1);
+}
+.hit.blocked .stamp {
+    display: flex;
+    animation: stamp-in 0.3s var(--ease-settle) both;
+}
+.hit.blocked .call {
+    display: none;
+}
+.hit.blocked .portrait,
+.hit.blocked .by {
+    filter: grayscale(0.8) opacity(0.45);
+}
+
+/* ==== Turn band, ending ============================================================================= */
+
+/* whose turn: a dark band across the board, fading at both ends; it opens from a thin line,
+   holds, then fades. Only transform and opacity animate */
+.turn-band {
+    position: absolute;
+    /* in the middle of the screen, clear of the hand: the player may already pick a card */
+    inset: 0;
+    margin: auto 0;
+    z-index: 4;
+    height: 72px;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    pointer-events: none !important;
+}
+.turn-band .bar {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(12, 8, 5, 0.82) 22%, rgba(12, 8, 5, 0.82) 78%, transparent);
+    box-shadow:
+        0 1px 0 rgba(244, 216, 138, 0.25),
+        0 -1px 0 rgba(244, 216, 138, 0.25);
+}
+.turn-band .text {
+    position: relative;
+    font: 400 clamp(34px, 6vw, 52px) "Almendra SC", serif;
+    letter-spacing: 0.04em;
+    color: var(--paper-1);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+.turn-band.mine .text {
+    color: var(--gilt-hi);
+}
+.turn-band.go {
+    animation: band-fade 1.7s ease-in-out both;
+}
+.turn-band.go .bar {
+    animation: band-open 1.7s var(--ease-paper) both;
+}
+.turn-band.go .text {
+    animation: band-text 1.7s var(--ease-paper) both;
+}
+@keyframes band-fade {
+    0% {
+        opacity: 0;
+    }
+    12%,
+    78% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes band-open {
+    from {
+        transform: scaleY(0.08);
+    }
+    25% {
+        transform: scaleY(1);
+    }
+}
+@keyframes band-text {
+    from {
+        transform: translateY(8px);
+        opacity: 0;
+    }
+    30% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+/* the result: big words on a dark band in the hand's place, the next steps below. The board stays free and in colour */
+.ending {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: max(12px, var(--safe-bottom));
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+.ending .band {
+    width: 100%;
+    padding: 4px 16px 8px;
+    text-align: center;
+    /* between two thin lines of light, as whose turn it is */
+    --line: linear-gradient(90deg, transparent, rgba(244, 216, 138, 0.45) 25%, rgba(244, 216, 138, 0.45) 75%, transparent) no-repeat;
+    --dark: linear-gradient(90deg, transparent, rgba(8, 5, 3, 0.88) 20%, rgba(8, 5, 3, 0.88) 80%, transparent);
+    background: var(--line) top / 100% 1px, var(--line) bottom / 100% 1px, var(--dark);
+    animation: band-open 0.9s var(--ease-paper) both;
+}
+.ending h2 {
+    margin: 0;
+    /* with the reason and the buttons it is as tall as the hand */
+    font: 400 calc(var(--cw) * 0.52) / 1 "Almendra SC", serif;
+    letter-spacing: 0.03em;
+    animation: band-text 1.2s var(--ease-paper) 0.2s both;
+}
+.ending.won h2 {
+    background: linear-gradient(#f9e29a, var(--gilt) 55%, #b98634);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.ending.lost h2 {
+    color: #ee5a45;
+    text-shadow: 0 0 30px rgba(200, 40, 20, 0.35);
+}
+.ending .sub {
+    margin: 0;
+    font-size: 20px;
+    color: var(--paper-1);
+}
+/* a name that is too long is cut, so that the band stays as tall as the hand */
+.ending .who {
+    display: inline-block;
+    max-width: 10em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+.ending .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    animation: slip-in 0.5s var(--ease-paper) 0.6s both;
+}
+/* what belongs to playing makes way for it; the ledgers, the timer and the moves stay and tell how it came to that. The rail only says what went wrong, such as a rematch that could not be posted */
+.game:has(.ending) > :is(.rail:not(.warned), .hand, .leaving, .hand-count, .pile, .turn-band) {
+    visibility: hidden;
+}
+
+:where([data-shape="tall"], [data-shape="square"]) {
+    .ending {
+        gap: 6px;
+    }
+    /* its words reach nearly to the edges, so the band is dark up to there */
+    .ending .band {
+        --dark: linear-gradient(rgba(8, 5, 3, 0.88) 0 0);
+        padding-inline: 6px;
+    }
+    .ending .sub {
+        font-size: 16px;
+    }
+    .ending .buttons {
+        gap: 6px;
+    }
+    .ending .btn {
+        min-height: 44px;
+        padding: 0 9px;
+        font-size: 15px;
+    }
+}
+@media (max-width: 699px) {
+    :where([data-shape="tall"], [data-shape="square"]) {
+        .wound-row {
+            column-gap: 4px;
+            padding: 3px 6px 2px;
+        }
+        .wound-row .name {
+            font-size: 15px;
+        }
+        .wound-row .effect {
+            font-size: 13px;
+        }
+        .wound-row .slots {
+            gap: 3px;
+        }
+    }
+}
+/* the morning after the dwarves' victory is brighter than anything the latest moves lie on during a game: here they
+   get a dark ground, after the dragon's victory too, so that both ends look alike. On other screens they always have one */
+:where([data-shape="wide"], [data-shape="square"]) .game:has(.ending) > .log:has(.line) {
+    border-radius: 6px;
+    background: rgba(16, 12, 9, 0.5);
+    box-shadow: 0 0 8px 6px rgba(16, 12, 9, 0.5);
+}
+/* the hand's place reaches over the orbs and the latest move there */
+:where([data-shape="short"]) {
+    .game .wound-choice {
+        width: 440px;
+    }
+    .rail.wounding ~ .log,
+    .game:has(.ending) > .log {
+        visibility: hidden;
+    }
+}
+/* the longest reason in one line */
+@media (max-width: 400px) {
+    .ending .sub {
+        font-size: 15px;
+    }
+}
+
+/* where a slip is narrow, Block stands under the name */
+:where([data-shape="tall"], [data-shape="square"], [data-shape="short"]) {
+    .hits {
+        gap: 4px;
+    }
+    .hit {
+        grid-template-columns: auto minmax(0, 1fr);
+        align-content: center;
+        gap: 0 10px;
+        min-height: 44px;
+        padding: 2px 6px 3px 5px;
+    }
+    .hit .face {
+        --size: 30px;
+        font-size: 14px;
+    }
+    .hit .dmg {
+        --size: 20px;
+        font-size: 11px;
+    }
+    .hit .name {
+        font-size: 14px;
+        line-height: 15px;
+        letter-spacing: 0;
+    }
+    .hit .by {
+        font-size: 12px;
+    }
+    .hit.blockable .by .icon,
+    .hit.blockable:not(.struck) .by,
+    .hit.struck .name,
+    .hit :is(.call, .stamp) .icon,
+    .rail.attacked .btn.block .icon {
+        display: none;
+    }
+    /* two hits on the dragon differ only in who strikes, and his seal says who is hit */
+    .hit.struck .by {
+        grid-area: 1 / 2 / span 2;
+        align-self: center;
+        font-weight: 700;
+        line-height: 15px;
+    }
+    .hit.blockable.struck .by {
+        grid-area: 1 / 2;
+        align-self: end;
+    }
+    /* there is room for who strikes, or for the only one of them also for what with */
+    .hit.struck:not(:only-child) .kind {
+        display: none;
+    }
+    .hit .call,
+    .hit .stamp {
+        grid-area: 2 / 2;
+        justify-content: center;
+        min-height: 23px;
+        padding: 0 4px;
+        border-radius: 5px;
+        font: 700 13px/16px "Almendra", serif;
+        letter-spacing: 0;
+    }
+    /* only as wide as its word: a wider one, tilted, sticks out of the slip */
+    .hit .stamp {
+        justify-self: start;
+        min-height: 20px;
+        border-width: 1.5px;
+        background: none;
+        font-size: 12px;
+        rotate: -4deg;
+    }
+    .rail.attacked .buttons {
+        flex-wrap: nowrap;
+        gap: 4px;
+    }
+}
+:where([data-shape="square"]) {
+    .rail.attacked .buttons .btn {
+        padding: 0 5px;
+    }
+    .hit.struck .kind {
+        display: none;
+    }
+}
+/* three rows and the buttons have to fit in the column of the smallest window */
+@media (max-width: 699px) {
+    :where([data-shape="square"]) {
+        .rail.attacked {
+            gap: 3px;
+        }
+        .rail.attacked:has(.hit:nth-child(3)) {
+            :is(.words, .lesson) {
+                min-height: 39px;
+                font-size: 12px;
+                line-height: 13px;
+            }
+            .words > * {
+                padding: 0 2px;
+            }
+            /* like the prompt it stands for: a frame would take room from the words */
+            .lesson {
+                padding: 0 2px;
+                box-shadow: none;
+            }
+            .lesson p {
+                padding: 0;
+            }
+            .prompt .title {
+                font-size: 14px;
+                line-height: 13px;
+            }
+        }
+        .hits {
+            gap: 2px;
+        }
+    }
+}
+/* On a large screen the rail leaves the side and stands in the middle, right above the hand, while the game waits for a
+   decision that takes no tap on the board: an attack to answer, the first hand, cards to discard, a game to join. Only
+   then does it cover hexes; the slips of an attack say who is hit. */
+:where([data-shape="wide"], [data-shape="square"]) {
+    #app > section.game > .rail.deciding {
+        inset: auto 0 calc(var(--cw) * 1.4 + 46px + var(--safe-bottom));
+        z-index: 3;
+        gap: 12px;
+        width: fit-content;
+        min-width: 440px;
+        max-width: min(820px, calc(100vw - 24px));
+        margin-inline: auto;
+        padding: 12px 20px 16px;
+        border-radius: 12px;
+        background: rgba(16, 12, 9, 0.9);
+        box-shadow:
+            0 0 0 1.5px var(--gilt),
+            0 0 34px var(--glow),
+            0 14px 40px rgba(0, 0, 0, 0.6);
+        --glow: rgba(244, 216, 138, 0.25);
+        /* a tap beside a button must not pick a figure under the panel */
+        pointer-events: auto;
+        animation: answer-in 0.45s var(--ease-spring) both;
+    }
+    #app > section.game > .rail.deciding.attacked {
+        --glow: rgba(214, 40, 40, 0.5);
+    }
+    .game .rail.deciding .words {
+        display: grid;
+        /* no sentence makes the panel wider, which would move the buttons */
+        width: 0;
+        min-width: 100%;
+        min-height: 0;
+        font-size: 17px;
+        line-height: 1.3;
+    }
+    .game .rail.deciding .prompt {
+        padding: 0;
+        background: none;
+        box-shadow: none;
+    }
+    .game .rail.deciding .prompt .title {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 30px;
+        line-height: 1.1;
+    }
+    .game .rail.deciding .hits {
+        grid-auto-flow: column;
+        gap: 10px;
+        width: auto;
+    }
+    .game .rail.deciding .hit {
+        min-height: 56px;
+        padding: 6px 12px;
+    }
+    .game .rail.deciding .buttons {
+        flex-wrap: nowrap;
+        gap: 10px;
+    }
+    .game .rail.deciding .buttons .btn {
+        min-height: 46px;
+        padding: 0 20px;
+        font-size: 18px;
+    }
+    /* here a tip has room below the buttons, and the prompt says the rest */
+    .game .rail.deciding .lesson {
+        display: grid;
+        order: 1;
+    }
+    .game .rail.deciding .lesson .cue {
+        display: none;
+    }
+}
+@keyframes answer-in {
+    from {
+        opacity: 0;
+        translate: 0 24px;
+    }
+}
+/* the slips and the buttons share a row as tall as a finger, with a line of text above */
+:where([data-shape="tall"], [data-shape="short"]) {
+    .game .rail.attacked {
+        display: grid;
+        /* the line of text above spans the free columns too, so its length does not widen the slips */
+        grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto minmax(0, 1fr);
+        align-content: end;
+        gap: 2px 0;
+    }
+    /* a sentence of two lines grows upwards, over the edge of the ledgers and not over a hex */
+    .rail.attacked .words {
+        grid-column: 1 / -1;
+        height: 14px;
+        min-height: 0;
+        font-size: 13px;
+        line-height: 14px;
+    }
+    .rail.attacked .words > * {
+        padding: 0 8px;
+        border-radius: 5px;
+    }
+    .rail.attacked .prompt .title {
+        font-size: 13px;
+        line-height: 14px;
+    }
+    .hits {
+        grid-column: 2;
+        grid-auto-flow: column;
+        width: auto;
+        min-width: 0;
+    }
+    .rail.attacked .buttons {
+        grid-column: 3;
+        margin-left: 4px;
+    }
+    .hits:not(:has(.hit:nth-child(3))) ~ .buttons {
+        margin-left: 8px;
+    }
+    .hit {
+        height: 44px;
+    }
+}
+/* room for three slips beside both buttons */
+@media (max-width: 480px), (max-height: 480px) {
+    :where([data-shape="tall"], [data-shape="short"]) {
+        .hit {
+            column-gap: 7px;
+            padding: 3px 3px 3px 2px;
+        }
+        .hit .face {
+            --size: 26px;
+        }
+        .hit .dmg {
+            --size: 17px;
+            right: -7px;
+            bottom: -6px;
+        }
+        .hit .name {
+            font: 700 13px/15px "Almendra", serif;
+        }
+        .hit .call,
+        .hit .stamp {
+            padding: 0 2px;
+            font-size: 12px;
+        }
+        .rail.attacked .buttons .btn {
+            padding: 0 7px;
+            font-size: 14px;
+        }
+        /* the longest words go in two lines */
+        .rail.attacked .buttons .btn.block {
+            width: min-content;
+            white-space: normal;
+        }
+    }
+}
+@media (max-width: 400px) {
+    :where([data-shape="tall"]) {
+        .hits {
+            gap: 3px;
+        }
+        .hit {
+            column-gap: 6px;
+        }
+        .hit .face {
+            --size: 24px;
+        }
+        .hit :is(.name, .stamp) {
+            font-size: 12px;
+        }
+        .rail.attacked .buttons .btn {
+            padding: 0 5px;
+            font-size: 13px;
+        }
+    }
+}
+/* a low window: three slips and the buttons still fit above the deck */
+@media (max-height: 760px) {
+    :where([data-shape="wide"]) {
+        .rail.attacked {
+            gap: 6px;
+        }
+        .rail.attacked .words {
+            min-height: 0;
+        }
+        .rail.attacked :is(.prompt, .notice) {
+            padding: 3px 10px;
+            font-size: 14px;
+        }
+        .rail.attacked .prompt .title {
+            display: none;
+        }
+        .hits {
+            gap: 4px;
+        }
+        .hit {
+            min-height: 44px;
+        }
+        .hit .face {
+            --size: 32px;
+        }
+    }
+}
+@media (max-height: 640px) {
+    :where([data-shape="wide"]) {
+        .hits {
+            grid-auto-flow: column;
+        }
+        .hit {
+            grid-template-columns: auto auto;
+            justify-content: center;
+            gap: 1px 10px;
+            padding: 4px;
+        }
+        .hit .name {
+            font-size: 13px;
+            letter-spacing: 0;
+        }
+        .hit.blockable .by,
+        .hit :is(.call, .stamp) .icon {
+            display: none;
+        }
+        .hit .call,
+        .hit .stamp {
+            grid-area: 2 / 2;
+            min-height: 0;
+            padding: 0 4px;
+            font: 700 12px/17px "Almendra", serif;
+        }
+    }
+}

@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ASSETS, LICENSES, SOFTWARE } from "./credits.mjs";
+import { ASSETS, LICENSES, OWN, SOFTWARE } from "./credits.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -92,8 +92,9 @@ export function collectCredits({ local, packages, downloads }) {
         return ids.length > 0;
     };
 
+    const isOwn = matcher(OWN);
     for (const path of local) {
-        if (cover(softwareMatchers, path) || CODE.test(path)) continue;
+        if (cover(softwareMatchers, path) || CODE.test(path) || isOwn(path)) continue;
         if (!cover(assetMatchers, path)) uncovered.push(path);
     }
     for (const path of packages) if (!cover(softwareMatchers, path)) uncovered.push(`node_modules/${path}`);

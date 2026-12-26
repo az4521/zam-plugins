@@ -11,8 +11,9 @@ import {
     applyAct,
 } from "../rules.js";
 import { ZamGames } from "../zam-games.js";
-import { compareWithRoom, playEarly } from "./early.js";
+import { compareWithRoom, playEarly, takeBack } from "./early.js";
 import { nameOf } from "./members.js";
+import { isOpen } from "./open-game.js";
 import {
     deleted,
     EVENT_TYPE,
@@ -24,9 +25,11 @@ import {
     newEventGame,
     seenEvents,
     SIDE_NAME,
-    view,
 } from "./state.js";
-import { loadRoom } from "./sync.js";
+import { reloadRoom } from "./sync.js";
+import { keepUnsent } from "./unsent.js";
+
+const NETTER = 2;
 
 export function recordEvent(gid, id, sender, kind) {
     if (!id) return;
@@ -75,35 +78,40 @@ export function pushLog(g, move, watched) {
         ...move,
     });
 }
-/** What a move did, without the mover's name, and the side whose turn it starts if it ends one. */
-export function describeMove(sender, act, fx) {
+/** What a move did that led to the state `st` of the rules, without the mover's name, and the side whose turn it starts if it ends one. */
+export function describeMove(sender, act, { fx, dragon, winner }) {
+    const outcomes = fx.filter((f) => f.t === "hit" || f.t === "wound");
     let s;
     if (act.t === "draw") s = "drew two cards";
     else if (act.t === "discard") s = "discarded to the hand limit";
     else if (act.t === "respond")
         s =
             act.block && act.block.length
-                ? "blocked " + act.block.length + (act.block.length === 1 ? " hit" : " hits")
+                ? "blocked " + act.block.length + (act.block.length === 1 ? " hit" : " hits") + (outcomes.length ? ", not all" : "")
                 : "took the hits";
     else if (act.t === "breakfree") s = "broke free of the net";
-    else if (act.t === "fury") s = "used the Warden's Fury";
+    else if (act.t === "fury") s = "used Fury: the Warden takes 1 for a third action";
     else if (act.t === "place") s = "placed the dwarves";
     else if (act.t === "keep") s = "kept the starting hand";
     else if (act.t === "redraw") s = "exchanged the starting hand";
     // the option played is what counts; the card's other option is no news
     else s = "played " + optName(CARDS[act.card].opts[act.opt]);
-    const bits = [];
-    for (const f of fx || []) {
+    const movers = act.moves?.map(([i]) => DWARVES[i].name);
+    const bits = movers ? [movers.join(" and ") + (movers.length > 1 ? " move" : " moves")] : [];
+    const wounded = fx.filter((f) => f.t === "wound").map((f) => AREAS[f.area].name);
+    // short, as a phone has one line for it
+    if (wounded.length) bits.push(wounded.length + (wounded.length > 1 ? " wounds" : " wound") + " on " + [...new Set(wounded)].join(" and "));
+    for (const f of fx) {
         if (f.t === "hit")
             bits.push(DWARVES[f.target].name + " takes " + f.dmg);
         else if (f.t === "dead")
-            bits.push(DWARVES[f.target].name + " dies");
-        else if (f.t === "wound")
-            bits.push("the dragon is wounded (" + AREAS[f.area].name + ")");
-        else if (f.t === "block") bits.push("the hit is blocked");
-        else if (f.t === "net") bits.push("the dragon is netted");
+            // players kill him to be free again
+            bits.push(DWARVES[f.target].name + " dies" + (f.target === NETTER && dragon.netted && winner === -1 ? ", his net stays" : ""));
+        else if (f.t === "net") bits.push("the Netter catches the dragon");
     }
-    const turn = (fx || []).find((f) => f.t === "turn");
+    // the blow of an attack lands at once when the other side has no card to block it with. It comes last, as a phone may cut it off
+    if (act.t === "play" && outcomes.length) bits.push("no card to block");
+    const turn = fx.find((f) => f.t === "turn");
     return {
         sender,
         text: bits.length ? s + ": " + bits.join(", ") + "." : s + ".",
@@ -119,12 +127,19 @@ function applyMove(g, { n, sender, act, ts, live }) {
     g.n = n;
     g.ts = Math.max(g.ts, ts);
     g.last = { n, sender, act, fx: st.fx, live: !!live, shown: !live };
-    pushLog(g, describeMove(sender, act, st.fx), live && view.gid === g.gid);
+    // the player has moved again, or the room has the move after all
+    if (sender === me) g.takeBackNews?.();
+    pushLog(g, describeMove(sender, act, st), live && isOpen(g.gid));
     return true;
 }
 /** Shows the player's own move at once, before the room has it. Returns whether the rules allow it. */
 export function playOwnMove(g, act) {
     return playEarly(g, { sender: me, act, live: false }, applyMove);
+}
+/** Takes back the player's move `n`, which the room never got. What the room has said since, such as a resignation, stands. */
+export function takeBackMove(g, n) {
+    takeBack(g, n);
+    settle(g);
 }
 /**
  * Takes a move that the other player's device sent straight to this one. Returns whether the
@@ -194,15 +209,44 @@ function settle(g) {
     }
     // which of two rematches counts depends on which of them has been played
     if (g.rematchOf) mergeRematches(g.rematchOf);
+    endErrands(g);
+}
+/** Ends the player's messages about the game that need no sending any more: the room has them, or they come too late. */
+function endErrands(g) {
+    const { join, start, resign } = g.errands;
+    if (hasJoined(g)) join?.arrived();
+    else if (g.state || g.cancelled) join?.drop();
+    if (g.creatorSeed) start?.arrived();
+    else if (g.cancelled) start?.drop();
+    if (g.resigns.some((r) => r.sender === me)) resign?.arrived();
+    else if (isDone(g)) resign?.drop();
+}
+/** Ends all of the player's messages about the game, which was deleted. */
+export function dropErrands(g) {
+    const { join, start, resign } = g.errands;
+    g.takeBackNews?.();
+    for (const errand of [join, start, resign]) errand?.drop();
+    for (const move of g.outbox) move.errand.drop();
+    g.outbox = [];
+    g.unsent = [];
+    keepUnsent(g);
+}
+/** Whether the room has this player's join of the game. */
+export function hasJoined(g) {
+    return g.joins.some((join) => join.sender === me);
+}
+/** Whether this player may take the seat that is free, or the one that was kept for them. An online match has a form of its own for that (view/Online.jsx). */
+export function canJoin(g) {
+    return !g.online && !g.state && !g.cancelled && g.creator !== me && !hasJoined(g) && (seatOf(g, me) !== -1 || g.players.includes(null));
 }
 /** Whether this player joined the game, but the creator accepted somebody else. */
 export function lostSeat(g) {
-    return !!g.state && seatOf(g, me) === -1 && g.joins.some((j) => j.sender === me);
+    return !!g.state && seatOf(g, me) === -1 && hasJoined(g);
 }
 let reloadTimer = 0;
 function reloadSoon() {
     clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => loadRoom().catch(() => {}), 1500);
+    reloadTimer = setTimeout(reloadRoom, 1500);
 }
 /** Takes one room event into the games map. Returns the game it changed. */
 export function ingest(ev, live) {
@@ -251,6 +295,8 @@ export function ingest(ev, live) {
             buffer: new Map(),
             early: [],
             outbox: [],
+            unsent: null,
+            errands: {},
             direct: new Map(),
             wasCorrected: false,
             resigns: [],
@@ -322,7 +368,10 @@ export function ingest(ev, live) {
         if (move.n <= g.n) {
             const outcome = compareWithRoom(g, move);
             if (outcome === null) return null;
-            if (outcome === "recorded") return g;
+            if (outcome === "recorded") {
+                endErrands(g);
+                return g;
+            }
             g.wasCorrected = true;
         }
         const before = g.n;
@@ -371,6 +420,8 @@ export function resultText(g) {
     if (g.cancelled) return "This game was cancelled.";
     if (g.resignedBy !== -1 && g.resignedBy !== undefined)
         base = nameOf(g.players[g.resignedBy]) + " resigned.";
+    else if (st.reason === "claim")
+        base = nameOf(g.players[1 - st.winner]) + " left the game.";
     else if (st.winner === 0)
         base =
             st.reason === "time"
@@ -395,8 +446,7 @@ export function gameStatus(g) {
             done: true,
         };
     if (!g.state) {
-        if (slot === -1 && g.creator !== me && g.players.indexOf(null) !== -1)
-            return { text: "Join", go: true, done: false };
+        if (canJoin(g)) return { text: "Join", go: true, done: false };
         return { text: "Waiting for a player", go: false, done: false };
     }
     const actor = actorOf(g.state);

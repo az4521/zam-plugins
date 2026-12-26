@@ -4,6 +4,8 @@
 //   pnpm flat:wyrm-hunt                  every picture
 //   pnpm flat:wyrm-hunt dragon dwarves   only these (valley, dragon, dwarves, cards)
 //
+// WYRM_GPU=1 draws on the graphics card (see ../browser.mjs). How the pictures are coded is in encode.mjs.
+//
 // The widget must be built first, and again afterwards to take in the new pictures. Labelled
 // copies of the figures' sheets go to _artifacts/flat/, to look them over, with the pictures as
 // PNGs in _artifacts/flat/lossless/, to compare the AVIFs with.
@@ -11,24 +13,20 @@ import { build } from "esbuild";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import sharp from "sharp";
-import { DESKTOP, DRAGON, DRAGON_HAND, launch, openScene, root, serveWidget } from "../jig.mjs";
+import { launchBrowser } from "../browser.mjs";
+import { DESKTOP, DRAGON, DRAGON_HAND, openScene, root, serveWidget } from "../jig.mjs";
+import { writeAvif } from "./encode.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const previewDir = join(root, "_artifacts", "flat");
+/** What it can take, always in this order, whatever the order on the command line: a figure's sheet hides the valley from what comes after it. */
 const GROUPS = ["valley", "dragon", "dwarves", "cards"];
-
-/** The AVIF quality (1 to 100) of a picture. The figures' sharp edges and small faces need the most. */
-function qualityOf(name) {
-    if (name === "valley") return 45;
-    return name.startsWith("card-") ? 57 : 60;
-}
 
 /** Takes the pictures in the widget's page (see bake-page.js). */
 async function takePictures(groups) {
     const script = await build({ entryPoints: [join(here, "bake-page.js")], bundle: true, write: false, format: "iife" });
     const { url, close } = await serveWidget();
-    const browser = await launch();
+    const browser = await launchBrowser();
     try {
         const scene = { device: { ...DESKTOP, deviceScaleFactor: 1 }, side: DRAGON, hand: DRAGON_HAND };
         const { page } = await openScene(browser, url, scene, "flat");
@@ -48,19 +46,19 @@ function writePngs(folder, pictures) {
     console.log(folder);
 }
 
-/** Writes the pictures for the widget. AVIF needs about two thirds of WebP's bytes here for the same likeness. */
+/** Writes the pictures for the widget, several at a time. */
 async function writeAvifs(folder, pictures) {
-    for (const [name, dataUrl] of Object.entries(pictures)) {
+    const write = async ([name, dataUrl]) => {
         const file = join(folder, `${name}.avif`);
-        // full colour detail: halving it blurs the figures' small red and gold parts
-        const { size } = await sharp(bytesOf(dataUrl)).avif({ quality: qualityOf(name), effort: 6, chromaSubsampling: "4:4:4" }).toFile(file);
+        const size = await writeAvif(name, bytesOf(dataUrl), file);
         console.log(`${file}: ${(size / 1024).toFixed(1)} KB`);
-    }
+    };
+    await Promise.all(Object.entries(pictures).map(write));
 }
 
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!GROUPS.includes(name)) throw new Error(`no pictures named ${name}; there are ${GROUPS.join(", ")}`);
-const { pictures, previews, cutOff } = await takePictures(wanted.length ? wanted : GROUPS);
+const { pictures, previews, cutOff } = await takePictures(GROUPS.filter((name) => !wanted.length || wanted.includes(name)));
 writePngs(previewDir, previews);
 writePngs(join(previewDir, "lossless"), pictures);
 if (cutOff.length) throw new Error(`these poses are cut off by their cell's edge; change the sheet's halfSize or lift in camera.js:\n  ${cutOff.join("\n  ")}`);

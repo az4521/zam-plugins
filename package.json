@@ -19,10 +19,18 @@
     "sync:widgets": "node scripts/sync-widget-shared.mjs",
     "build:wyrm-hunt": "node src/wyrm-hunt/build.mjs",
     "build:wyrm-hunt:web": "node src/wyrm-hunt/build.mjs --web",
+    "sculpt:wyrm-hunt": "node src/wyrm-hunt/models/sculpt.mjs",
+    "sculpt-dwarf:wyrm-hunt": "node src/wyrm-hunt/models/dwarf-body-sculpt.mjs",
+    "build:wyrm-hunt:online": "node src/wyrm-hunt/build.mjs --online",
+    "dev:wyrm-hunt": "node src/wyrm-hunt/build.mjs --online && wrangler dev -c src/wyrm-hunt/online/wrangler.jsonc --var CREATE_PASSWORD:dragon",
+    "deploy:wyrm-hunt": "vitest run src/wyrm-hunt && node src/wyrm-hunt/build.mjs --online && wrangler deploy -c src/wyrm-hunt/online/wrangler.jsonc",
+    "online:wyrm-hunt": "node src/wyrm-hunt/online/admin.mjs",
+    "preview:wyrm-hunt": "node src/wyrm-hunt/online/bake-preview.mjs",
     "anim:wyrm-hunt": "node src/wyrm-hunt/anim/run.mjs",
     "film:wyrm-hunt": "node src/wyrm-hunt/anim/film.mjs",
     "reel:wyrm-hunt": "node src/wyrm-hunt/anim/film.mjs reel",
     "shots:wyrm-hunt": "node src/wyrm-hunt/shots.mjs",
+    "look:wyrm-hunt": "node src/wyrm-hunt/look.mjs",
     "flat:wyrm-hunt": "node src/wyrm-hunt/flat/bake.mjs",
     "handperf:wyrm-hunt": "node src/wyrm-hunt/handperf.mjs",
     "phoneperf:wyrm-hunt": "node src/wyrm-hunt/phoneperf.mjs",
@@ -67,7 +75,8 @@
     "three-mesh-bvh": "0.10.1",
     "typescript": "5.9.3",
     "vite": "6.4.3",
-    "vitest": "4.1.11"
+    "vitest": "4.1.11",
+    "wrangler": "4.177.0"
   },
   "repository": {
     "type": "git",

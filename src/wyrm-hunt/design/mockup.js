@@ -127,8 +127,8 @@
 
     /* ---- sound ---------------------------------------------------------------------------------- */
 
-    // Paper sounds are synthesised from filtered noise: no files, and every play varies a little.
-    // The rest are the game's own recordings in ../sounds.
+    // Cards, seals, pages and the book use the game's own recordings in ../sounds. The banner, the
+    // fuse and the warning are synthesised from filtered noise.
     const Sound = {
         on: false,
         ctx: null,
@@ -171,53 +171,49 @@
             src.connect(bp).connect(hpf).connect(g).connect(c.destination);
             src.start(t, Math.random() * 0.5, dur + 0.05);
         },
-        tone({ f0, f1, dur, gain = 0.2, type = "sine" }) {
-            const c = this.ctx;
-            const t = c.currentTime;
-            const o = c.createOscillator();
-            o.type = type;
-            o.frequency.setValueAtTime(f0, t);
-            o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-            const g = c.createGain();
-            g.gain.setValueAtTime(gain, t);
-            g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-            o.connect(g).connect(c.destination);
-            o.start(t);
-            o.stop(t + dur + 0.02);
+        /** One of the `takes` recordings of a card that does `step`, never the same one twice in a row (see ../audio.js). */
+        card(step, takes, volume) {
+            let take;
+            do take = 1 + Math.floor(Math.random() * takes);
+            while (take === this.last[step]);
+            this.last[step] = take;
+            this.file(`card-${step}-${take}`, volume);
         },
         play(name) {
             if (!this.on || !this.ctx) return;
-            const now = performance.now();
-            const gap = { rustle: 60, glide: 40 }[name] || 0;
-            if (now - (this.last[name] || 0) < gap) return;
-            this.last[name] = now;
             const fn = this.kinds[name];
             if (fn) fn.call(this);
         },
         kinds: {
-            // a fingertip brushing a card: hover
-            rustle() {
-                this.sweep({ dur: 0.07, f0: 3800, f1: 5200, q: 0.9, gain: 0.035, attack: 0.008, hp: 1500 });
+            // the pointer brushing over a card
+            hover() {
+                this.card("hover", 3, 0.2);
             },
-            // a card sliding across paper: draw, fan, return to hand
-            glide() {
-                this.sweep({ dur: 0.24, f0: 900, f1: 3400, q: 1.1, gain: 0.11, attack: 0.05 });
+            // a card taken up
+            pick() {
+                this.card("pick", 4, 0.6);
+            },
+            // laid back into the hand
+            putBack() {
+                this.card("back", 3, 0.6);
+            },
+            // slid off the deck
+            draw() {
+                this.card("draw", 4, 0.45);
+            },
+            // pushed out towards the board
+            play() {
+                this.card("play", 3, 0.6);
+            },
+            // thrown off the table
+            discard() {
+                this.card("discard", 3, 0.4);
             },
             // a longer swipe: turn banner, panels sliding in
             swipe() {
                 this.sweep({ dur: 0.45, f0: 600, f1: 2600, q: 0.8, gain: 0.13, attack: 0.12 });
             },
-            // picking a card up: a crisp snap
-            snap() {
-                this.sweep({ dur: 0.035, f0: 2600, f1: 2200, q: 0.7, gain: 0.16, attack: 0.003, hp: 1800 });
-                this.tone({ f0: 1500, f1: 900, dur: 0.03, gain: 0.05 });
-            },
-            // laying a card on the table: a soft thump with a short slide
-            place() {
-                this.sweep({ dur: 0.12, f0: 700, f1: 300, q: 0.7, gain: 0.2, attack: 0.004, hp: 80 });
-                this.tone({ f0: 150, f1: 70, dur: 0.12, gain: 0.25 });
-            },
-            // throwing a card away: a quick tear
+            // a warning: a quick tear
             tear() {
                 for (let i = 0; i < 6; i++)
                     setTimeout(() => this.sweep({ dur: 0.03 + Math.random() * 0.03, f0: 2200 + Math.random() * 1800, f1: 1800, q: 2, gain: 0.07, attack: 0.003, hp: 900 }), i * 28 + Math.random() * 18);
@@ -234,12 +230,6 @@
             },
             bookClose() {
                 Sound.file("book-close", 0.5);
-            },
-            draw() {
-                Sound.file("draw", 0.5);
-            },
-            spend() {
-                Sound.file("spend", 0.5);
             },
             click() {
                 Sound.file("click", 0.45);
@@ -301,7 +291,7 @@
             h("span.face", h("span.art", h("img", { src: `art/${opts[0][0]}.jpg`, alt: "" })), text),
             h("span.orb.cost" + (free ? ".free" : ""), { title: free ? "Free: costs no action" : "Costs one action" }),
         );
-        el.addEventListener("mouseenter", () => Sound.play("rustle"));
+        el.addEventListener("mouseenter", () => Sound.play("hover"));
         return el;
     }
 
@@ -324,7 +314,7 @@
             h("span.paper.flat.count-tag", { "data-torn": "lr", "data-amp": 2 }, h("span.num", count)),
             h("span.paper.flat.gain", h("span.orb"), "Draw 2"),
         );
-        el.addEventListener("mouseenter", () => Sound.play("rustle"));
+        el.addEventListener("mouseenter", () => Sound.play("hover"));
         return el;
     }
 
@@ -511,7 +501,7 @@
             h("span.name", KIND[k].name, n ? h("span.num", " " + n) : ""),
             h("span.rule", { html: lost ? "The Archer is dead" : KIND[k].rule(n) }),
         );
-        el.addEventListener("click", () => Sound.play("snap"));
+        el.addEventListener("click", () => Sound.play("click"));
         return el;
     }
 
@@ -527,7 +517,7 @@
         );
         el.addEventListener("click", () => {
             el.classList.toggle("blocked");
-            Sound.play(el.classList.contains("blocked") ? "seal" : "rustle");
+            Sound.play(el.classList.contains("blocked") ? "seal" : "click");
         });
         return el;
     }
@@ -588,7 +578,7 @@
                 ["dragon", [["move", 1], ["guard", 0]]],
                 ["dwarves", [["strike", 2]]],
                 ["dwarves", [["rally", 1]]],
-                ["dwarves", [["net", 0], ["step", 1]]],
+                ["dwarves", [["march", 1], ["net", 0]]],
                 ["dwarves", [["march", 1], ["shield", 0]]],
             ].map(([s, o]) => card(s, o)),
         "cards-states": () => [
@@ -695,7 +685,7 @@
             for (const c of cards)
                 c.addEventListener("click", () => {
                     c.classList.toggle("discard");
-                    Sound.play(c.classList.contains("discard") ? "tear" : "glide");
+                    Sound.play(c.classList.contains("discard") ? "pick" : "putBack");
                 });
             return [h("div", { style: { width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" } }, ribbon("Your hand is over six: discard down to six.", "Tap 1 card to throw away.", "warn"), btn("Discard 1/1", ".primary"), el)];
         },
@@ -769,7 +759,7 @@
                 const was = c.classList.contains("sel");
                 for (const o of handEl.querySelectorAll(".card.sel")) o.classList.remove("sel");
                 if (!was) c.classList.add("sel");
-                Sound.play(was ? "glide" : "snap");
+                Sound.play(was ? "putBack" : "pick");
             });
         }
     }
@@ -940,7 +930,7 @@
             h("img", { src: `art/${side === "dragon" ? "side0" : "side1"}.jpg`, alt: "" }),
             h("span.text", h("span.name", name), h("span.blurb", blurb), h("span.roster", roster)),
         );
-        el.addEventListener("mouseenter", () => Sound.play("rustle"));
+        el.addEventListener("mouseenter", () => Sound.play("hover"));
         return el;
     }
 
@@ -995,7 +985,7 @@
                     ],
                     { duration: 460, easing: "cubic-bezier(.25,.75,.3,1)" },
                 );
-                Sound.play("glide");
+                Sound.play("draw");
                 if (handEl.children.length > 4) setTimeout(() => (handEl.firstElementChild.remove(), fan(handEl, { spread: 60 })), 600);
             };
         },
@@ -1004,7 +994,7 @@
             box.append(c);
             return () => {
                 tear(c.querySelector(".stock"));
-                Sound.play("place");
+                Sound.play("play");
                 c.animate(
                     [
                         { transform: "translateY(-18%) scale(1.08)" },

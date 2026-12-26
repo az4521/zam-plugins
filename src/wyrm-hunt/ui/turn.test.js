@@ -1,51 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CARDS, DIRS, actorOf, applyAct, initialState, keyOf, legalActions, playOptions, rng, sha256, wireAct } from "../rules.js";
-import { picks, syncTurn, targetsNow, turnSend, turnState } from "./turn.js";
-
-const game = (st, gid = "g") => ({ gid, state: st });
-
-/** A game after `moves` random legal moves from seed `seed`, stopped early when the game ends. */
-function playedState(seed, moves) {
-    const random = rng(sha256(seed + ":moves").slice(0, 32));
-    let st = initialState(sha256(seed));
-    for (let i = 0; i < moves && st.winner === -1; i++) {
-        const acts = legalActions(st);
-        const a = acts[random() % acts.length];
-        st = applyAct(st, a.t === "play" ? wireAct(a) : a);
-    }
-    return st;
-}
-/** The first state from seed `seed`, after at least `moves` moves, in which the player to move picks a play. */
-function pickingState(seed, moves) {
-    for (let n = moves; n < moves + 60; n++) {
-        const st = playedState(seed, n);
-        if (st.winner === -1 && st.phase === "play" && !st.pending && !st.needDiscard) return st;
-    }
-    throw new Error("no state to pick a play in");
-}
-
-/** The taps that pick play `o` on the board: its dwarves and hexes in order. */
-function tapsFor(st, o) {
-    const at = (p) => ({ type: "tap", q: p[0], r: p[1] });
-    switch (o.k) {
-        case "move":
-        case "flight":
-            return [at(o.to)];
-        case "fire":
-            return [at([st.dragon.pos[0] + DIRS[o.dir][0], st.dragon.pos[1] + DIRS[o.dir][1]])];
-        case "bite":
-            return [at(st.dwarves[o.target].pos)];
-        case "strike":
-        case "crossbow":
-        case "rally":
-            return o.dwarves.map((i) => at(st.dwarves[i].pos));
-        case "step":
-        case "march":
-            return o.moves.flatMap(([i, q, r]) => [at(st.dwarves[i].pos), at([q, r])]);
-        default:
-            return [];
-    }
-}
+import { CARDS, actorOf, applyAct, hk, initialState, keyOf, legalActions, playOptions, sha256 } from "../rules.js";
+import { game, pickingState, staysPut, tapsFor } from "./turn-fixture.js";
+import { cardReach, fireOver, pickableHexes, picks, syncTurn, targetsNow, turnSend, turnState, whyNot } from "./turn.js";
 
 describe("turn machine", () => {
     it("follows the rules: hand decision, placing, then the dragon's first move", () => {
@@ -115,7 +71,7 @@ describe("turn machine", () => {
         expect(picks().blocks).toEqual([1, 2]);
         turnSend({ type: "block", i: 1 });
         turnSend({ type: "block", i: 0 });
-        expect(picks().blocks).toEqual([0, 2]);
+        expect(picks().blocks).toEqual([2, 0]);
     });
 
     it("lets a second dwarf join Rally before placing wounds, or finishes with one", () => {
@@ -129,9 +85,9 @@ describe("turn machine", () => {
         syncTurn(game(st), 1);
         turnSend({ type: "card", id: card });
         turnSend({ type: "tap", q: 1, r: 0 });
-        expect(picks().rallyOpen).toBe(true);
-        turnSend("finishRally");
-        expect(picks().rallyOpen).toBe(false);
+        expect(turnState()).toBe("more");
+        turnSend("play");
+        expect(turnState()).toBe("wounds");
         turnSend({ type: "area", a: 3 });
         expect(picks().alloc).toEqual([3]);
 
@@ -139,11 +95,177 @@ describe("turn machine", () => {
         turnSend({ type: "card", id: card });
         turnSend({ type: "tap", q: 1, r: 0 });
         turnSend({ type: "tap", q: 0, r: 1 });
-        expect(picks().rallyOpen).toBe(false);
+        expect(turnState()).toBe("wounds");
         expect(picks().chosen.dwarves).toEqual([0, 1]);
         expect(picks().alloc).toEqual([2, 2]);
         turnSend({ type: "area", a: 3 });
         expect(picks().alloc).toEqual([3, 2]);
+    });
+
+    describe("what the board marks", () => {
+        /** The turn of `slot` with one card, whose options are `kinds`, and the pieces where `pos` puts them. */
+        function holding(slot, kinds, pos) {
+            const st = structuredClone(applyAct(applyAct(initialState(sha256("marks")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+            const card = CARDS.findIndex((c) => c.side === slot && c.opts.map((o) => o.k).join() === kinds);
+            Object.assign(st, { turn: slot, actionsUsed: 0, actionsMax: 2 });
+            st.hands[slot] = [card];
+            st.dwarves.forEach((d, i) => (d.pos = pos[i]));
+            syncTurn(game(st), slot);
+            turnSend({ type: "card", id: card });
+        }
+        const TWO_NEAR = [[1, 0], [0, 1], [-2, 0]];
+
+        it("the dragon, for every card that goes at him and no other", () => {
+            for (const [kinds, isAtDragon] of [["strike", true], ["rally", true], ["crossbow", true], ["net", true], ["step,shield", false], ["march", false]]) {
+                holding(1, kinds, TWO_NEAR);
+                expect(targetsNow().dragon, kinds).toBe(isAtDragon);
+            }
+        });
+
+        it("lets a tap on the dragon throw the net, but on no other hex", () => {
+            holding(1, "net", TWO_NEAR);
+            expect([...pickableHexes()]).toEqual([hk(0, 0)]);
+            expect(turnSend({ type: "tap", q: -1, r: 0 })).toBe(false);
+            expect(turnSend({ type: "tap", q: 0, r: 0 })).toBe(true);
+            expect(picks().chosen.k).toBe("net");
+        });
+
+        it("the targets of both options while the player chooses between them", () => {
+            holding(1, "strike,step", TWO_NEAR);
+            expect(turnState()).toBe("option");
+            const both = cardReach(-1);
+            expect(both.dragon).toBe(true);
+            expect([...both.dwarves].sort()).toEqual([0, 1, 2]);
+            // the Archer and the Warden could strike as well as step: a tap on them would not be clear
+            expect(targetsNow()).toEqual({ hexes: new Set(), dwarves: new Set([2]), dragon: true });
+            expect([...pickableHexes()].sort()).toEqual([hk(-2, 0), hk(0, 0)].sort());
+        });
+
+        it("the whole line of the fire that a hex stands for", () => {
+            holding(0, "fire", [[0, 2], [0, 1], [2, 0]]);
+            expect(fireOver(0, 1)).toEqual([[0, 1], [0, 2]]);
+            expect(fireOver(2, 0)).toEqual([[1, 0], [2, 0]]);
+            expect(fireOver(-1, 0)).toEqual([]);
+        });
+    });
+
+    describe("a tap on the board while a card waits for its option", () => {
+        /** The turn of `slot` with one card, whose options are `kinds`, picked, and the dwarves on the hexes `pos`. */
+        function choosing(slot, kinds, pos, wounds = [0, 0, 0, 0]) {
+            const st = structuredClone(applyAct(applyAct(initialState(sha256("either")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+            const card = CARDS.findIndex((c) => c.side === slot && c.opts.map((o) => o.k).join() === kinds);
+            Object.assign(st, { turn: slot, actionsUsed: 0, actionsMax: 2 });
+            st.hands[slot] = [card];
+            st.dragon.w = wounds;
+            st.dwarves.forEach((d, i) => (d.pos = pos[i]));
+            syncTurn(game(st, "either:" + Math.random()), slot);
+            turnSend({ type: "card", id: card });
+            expect(turnState()).toBe("option");
+        }
+        const tap = (q, r) => turnSend({ type: "tap", q, r });
+
+        it("on the dragon itself plays no Move that stays where it is", () => {
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            expect(tap(0, 0)).toBe(false);
+            expect(turnState()).toBe("option");
+            expect(whyNot({ type: "tap", q: 0, r: 0 })).toEqual({ tag: "Already there", text: "Move 2: your dragon is there already. It moves to another hex." });
+        });
+
+        it("does not ask for a wound while the option is open", () => {
+            // the armour is full, the crossbow's way is clear, and the hex is too far for a Step
+            choosing(1, "crossbow,step", [[2, 0], [0, 2], [-2, 0]], [4, 0, 0, 0]);
+            expect(whyNot({ type: "tap", q: 1, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
+        });
+
+        it("plays the one option that has a use for the target", () => {
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            tap(1, 0);
+            expect([turnState(), picks().chosen]).toMatchObject(["sent", { k: "bite", target: 0 }]);
+
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            tap(-1, 0);
+            expect([turnState(), picks().chosen]).toMatchObject(["sent", { k: "move", to: [-1, 0] }]);
+        });
+
+        it("goes on with what the option still needs", () => {
+            // only a Step moves the Netter, who is then up
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
+            tap(-2, 0);
+            expect([turnState(), picks().cands[0].k, picks().cur]).toEqual(["target", "step", 2]);
+
+            // only a strike goes at the dragon, and two could make it
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
+            tap(0, 0);
+            expect([turnState(), picks().cands[0].k]).toEqual(["target", "strike"]);
+            expect(whyNot({ type: "tap", q: 0, r: 0 })).toMatchObject({ isQuestion: true, dwarves: [0, 1] });
+
+            // one can, and the armour is full
+            choosing(1, "strike,step", [[1, 0], [0, 2], [-2, 0]], [4, 0, 0, 0]);
+            tap(0, 0);
+            expect([turnState(), picks().chosen.k]).toEqual(["wounds", "strike"]);
+        });
+
+        it("asks when both could be meant, and says so when none is", () => {
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
+            expect(whyNot({ type: "tap", q: 1, r: 0 })).toMatchObject({ tag: "Pick a use", isQuestion: true });
+            expect(whyNot({ type: "tap", q: 2, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
+            // where a use has a reason of its own, that is said
+            choosing(1, "strike,step", [[1, 0], [0, 2], [-2, 0]]);
+            expect(whyNot({ type: "tap", q: 0, r: 2 })).toBe(null);
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            expect(whyNot({ type: "tap", q: 0, r: 2 })).toEqual({ tag: "No use there", text: "Bite 2: the Warden is not next to your dragon, so it can't bite there. Move 2: the Warden stands there." });
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
+            // the Archer could step there, but nobody has said yet that he goes
+            expect(whyNot({ type: "tap", q: 2, r: 0 })).toMatchObject({ tag: "Pick a dwarf", text: "First tap the dwarf who should move." });
+            expect(tap(1, 0)).toBe(false);
+            expect(turnState()).toBe("option");
+        });
+    });
+
+    describe("a tap on the board during an attack", () => {
+        const tap = (q, r) => turnSend({ type: "tap", q, r });
+        const cardWith = (kind) => CARDS.findIndex((c) => c.opts.length === 1 && c.opts[0].k === kind);
+        /** The dragon at [0, 0], the Archer, Warden and Netter around him, and an attack by the side that does not hold `hand`. */
+        function attack(slot, hand, hits) {
+            const st = structuredClone(applyAct(applyAct(initialState(sha256("tap")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+            st.dwarves.forEach((d, i) => (d.pos = [[0, 2], [0, 1], [1, 0]][i]));
+            st.hands[slot] = hand;
+            st.turn = 1 - slot;
+            st.pending = { attacker: 1 - slot, defender: slot, k: slot ? "fire" : "rally", by: slot ? [] : [1, 2], hits, alloc: [] };
+            syncTurn(game(st), slot);
+        }
+
+        it("blocks the hit on a dwarf, and answers when he is tapped again", () => {
+            attack(1, [cardWith("shield")], [{ target: 1, dmg: 2 }, { target: 0, dmg: 2 }]);
+            expect([...pickableHexes()].sort()).toEqual([hk(0, 1), hk(0, 2)].sort());
+
+            tap(0, 2);
+            expect([turnState(), picks().blocks]).toEqual(["blocking", [1]]);
+            tap(0, 1); // the one Shield goes to the Warden instead
+            expect(picks().blocks).toEqual([0]);
+            tap(0, 1);
+            expect(picks().act).toEqual({ t: "respond", block: [0] });
+        });
+
+        it("blocks one hit on the dragon after another, and answers when no Guard is left", () => {
+            attack(0, [cardWith("guard"), cardWith("bite")], [{ target: -1, dmg: 1 }, { target: -1, dmg: 1 }]);
+
+            tap(0, 0);
+            expect([turnState(), picks().blocks]).toEqual(["blocking", [0]]);
+            tap(0, 0);
+            expect(picks().act).toEqual({ t: "respond", block: [0] });
+        });
+
+        it("says why it blocks nothing", () => {
+            attack(1, [cardWith("shield")], [{ target: 1, dmg: 2 }]);
+            expect(whyNot({ type: "tap", q: 1, r: 0 }).text).toBe("The Netter is not hit by this attack.");
+            expect(whyNot({ type: "tap", q: 0, r: 0 }).text).toBe("The dragon is not hit by this attack.");
+            expect(whyNot({ type: "tap", q: 2, r: 0 }).text).toBe("First answer the attack.");
+
+            attack(1, [cardWith("strike")], [{ target: 1, dmg: 2 }]);
+            expect(whyNot({ type: "tap", q: 0, r: 1 }).text).toBe("You have no Shield to block with.");
+            expect(pickableHexes().size).toBe(0);
+        });
     });
 
     it("makes the picks that have only one answer", () => {
@@ -212,7 +334,7 @@ describe("turn machine", () => {
 
         turnSend({ type: "card", id });
 
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
         expect(picks().chosen.target).toBe(0);
     });
 
@@ -222,7 +344,7 @@ describe("turn machine", () => {
 
         turnSend({ type: "tap", q: 1, r: 0 });
 
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
     });
 
     it("leaves the waiting card in hand when cancelled", () => {
@@ -239,13 +361,13 @@ describe("turn machine", () => {
         const flight = dragonHolding("flight");
         turnSend({ type: "card", id: flight });
         turnSend({ type: "tap", q: -1, r: 0 });
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
 
         const bite = dragonHolding("bite,move");
         turnSend({ type: "card", id: bite });
         turnSend({ type: "option", oi: 0 });
 
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
     });
 
     it("puts the card back on a second tap when its wounds still need a row", () => {
@@ -257,7 +379,7 @@ describe("turn machine", () => {
         st.dwarves[0].pos = [1, 0];
         syncTurn(game(st, "wound"), 1);
         turnSend({ type: "card", id });
-        expect(turnState()).toBe("confirm");
+        expect(turnState()).toBe("wounds");
 
         turnSend({ type: "card", id });
 
@@ -273,20 +395,19 @@ describe("turn machine", () => {
             const slot = actorOf(st);
             for (const o of legalActions(st)) {
                 if (o.t !== "play") continue;
-                // tapping the dwarf being moved puts him down, so staying put is not a tap
-                if (o.moves && o.moves.some(([i, q, r]) => st.dwarves[i].pos[0] === q && st.dwarves[i].pos[1] === r)) continue;
+                if (staysPut(st, o)) continue;
                 syncTurn(game(st, "plays" + s + ":" + checked), slot);
                 expect(turnState()).toBe("ready");
                 turnSend({ type: "card", id: o.card });
                 if (turnState() === "option") turnSend({ type: "option", oi: o.opt });
                 // a pick with one possible answer is made for the player: tap only what is still open
                 for (const tap of tapsFor(st, o)) {
-                    if (turnState() === "submit" || turnState() === "confirm" && keyOf(picks().chosen) === keyOf(o)) break;
+                    if (picks().chosen && keyOf(picks().chosen) === keyOf(o)) break;
                     const mover = picks().cur !== -1 && st.dwarves[picks().cur].pos;
                     if (mover && mover[0] === tap.q && mover[1] === tap.r) continue;
                     turnSend(tap);
                 }
-                expect(["submit", "confirm"]).toContain(turnState());
+                expect(["sent", "confirm", "more", "wounds"]).toContain(turnState());
                 expect(keyOf(picks().chosen)).toBe(keyOf(o));
                 checked++;
             }

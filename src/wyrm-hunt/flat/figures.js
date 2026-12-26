@@ -1,11 +1,9 @@
 // The figures of the flat board: where they stand and move to, their poses, and which way they
 // look. The methods are copied onto the board (see board2d.js).
 import { glideTime, hexCentre, smooth, SQRT3 } from "../board/geometry.js";
+import { lessMotion } from "../motion.js";
 import { nearness } from "./camera.js";
 import { glidePath } from "./path.js";
-
-/** The dragon's number among the figures; the dwarves are 0 to 2. */
-export const DRAGON = -1;
 
 // all in seconds
 const STEP_TIME = 0.6; // per hex a dwarf walks
@@ -17,12 +15,13 @@ export const HURT_TIME = 0.45;
 
 const FLIGHT_HEIGHT = 1.7;
 
-const DRAGON_FALLS = [["fall0", 0.22], ["fall1", 0.22]];
-const DWARF_FALLS = [["fall0", 0.2]];
+/** How each falls, and how long after the blow. */
+const DRAGON_FALLS = { poses: [["fall0", 0.22], ["fall1", 0.22]], after: 0.6 };
+const DWARF_FALLS = { poses: [["fall0", 0.2]], after: 0.3 };
 
 /** A figure's state at the start of a game: nowhere, doing nothing. */
 export function newState() {
-    return { at: null, hex: null, move: null, act: null, lunge: null, hurtAt: -Infinity, cheerAt: 0, down: false, falling: false };
+    return { at: null, hex: null, move: null, act: null, lunge: null, hurtAt: -Infinity, cheerAt: 0, down: false };
 }
 
 /** The seconds a list of poses takes. */
@@ -45,38 +44,31 @@ export const figureMethods = {
             .sort((a, b) => nearness(this.shownAt(a)) - nearness(this.shownAt(b)));
     },
 
-    /**
-     * Stands a figure on hex `pos`: at once, or on its way there from where it is. The dragon
-     * glides on its base and a dwarf walks, around the figures on the `taken` hexes; a flight
-     * goes straight over them.
-     */
-    placeFigure(figure, pos, { atOnce, fly = false, taken = [] }) {
-        const isThere = figure.hex && figure.hex[0] === pos[0] && figure.hex[1] === pos[1];
-        if (isThere && !atOnce) return;
-
-        const from = figure.hex;
-        const { x, z } = hexCentre(pos[0], pos[1]);
-        figure.hex = pos.slice();
-        if (!figure.at || atOnce) {
-            figure.at = { x, y: 0, z };
-            figure.move = null;
-            return;
-        }
-
-        const start = { x: figure.at.x, z: figure.at.z };
-        const stops = fly ? [{ x, z }] : glidePath(from, pos, taken);
-        this.startMove(figure, [start, ...stops], fly);
+    /** Stands a figure on hex `pos` ([q, r]) at once; `down` lays it there. Null takes it off the board. */
+    placeFigure(figure, pos, down) {
+        figure.visible = !!pos;
+        figure.hex = pos;
+        figure.at = pos && { ...hexCentre(...pos), y: 0 };
+        figure.move = null;
+        figure.down = down;
     },
 
-    startMove(figure, points, fly) {
-        const isDragon = figure === this.dragon;
+    /**
+     * Sends a figure to hex `pos`. The dragon glides on its base and a dwarf walks, around the figures on
+     * the `taken` hexes; a flight goes straight over them. Returns the seconds until it is there.
+     */
+    moveTo(figure, pos, { fly = false, taken = [] } = {}) {
+        const { x, z } = hexCentre(...pos);
+        const stops = fly ? [{ x, z }] : glidePath(figure.hex, pos, taken);
+        const points = [{ x: figure.at.x, z: figure.at.z }, ...stops];
+        figure.hex = pos;
+
         const distance = points.slice(1).reduce((sum, point, i) => sum + distanceBetween(points[i], point), 0);
         const walkTime = STEP_TIME * Math.max(1, distance / SQRT3);
-        const length = fly ? FLIGHT_TIME : isDragon ? glideTime(distance) : walkTime;
-
+        const length = fly ? FLIGHT_TIME : figure === this.dragon ? glideTime(distance) : walkTime;
         figure.move = { points, distance, fly, start: this.time, length, height: fly ? FLIGHT_HEIGHT : 0 };
         figure.act = null;
-        if (isDragon) this.landsAt = this.time + length;
+        return length;
     },
 
     /** Takes a figure one frame further along its way. */
@@ -100,17 +92,11 @@ export const figureMethods = {
         else if (move.fly) this.addEffect("dust", 0.6, { at: { ...figure.at } });
     },
 
-    /** Lays a figure down, `delay` seconds after the blow, or stands it up again. */
-    setDown(figure, down, atOnce, delay) {
-        if (!down || atOnce) {
-            figure.down = figure.falling = down;
-            return;
-        }
-        if (figure.falling) return;
-        figure.falling = true;
-        const fall = figure === this.dragon ? DRAGON_FALLS : DWARF_FALLS;
-        this.later(delay, () => this.act(figure, fall));
-        this.later(delay + lengthOf(fall), () => {
+    /** Has a figure fall dead of the blow that lands in `delay` seconds. */
+    fell(figure, delay) {
+        const { poses, after } = figure === this.dragon ? DRAGON_FALLS : DWARF_FALLS;
+        this.later(delay + after, () => this.act(figure, poses));
+        this.later(delay + after + lengthOf(poses), () => {
             figure.down = true;
             this.addEffect("dust", 0.7, { at: { ...figure.at } });
         });
@@ -137,7 +123,7 @@ export const figureMethods = {
         this.dragon.label.hidden = true;
     },
 
-    /** Where a figure shows now: where it stands, shifted by a lunge, a blow that shakes it, or a hop of joy. */
+    /** Where a figure shows now: where it stands, shifted by a lunge, a blow that shakes it (not for less motion), or a hop of joy. */
     shownAt(figure) {
         let { x, y, z } = figure.at;
 
@@ -149,7 +135,7 @@ export const figureMethods = {
         }
 
         const sinceHurt = (this.time - figure.hurtAt) / HURT_TIME;
-        if (sinceHurt < 1) x += 0.12 * Math.sin(sinceHurt * 6 * Math.PI) * (1 - sinceHurt);
+        if (sinceHurt < 1 && !lessMotion()) x += 0.12 * Math.sin(sinceHurt * 6 * Math.PI) * (1 - sinceHurt);
 
         const sinceCheer = figure.cheerAt ? this.time - figure.cheerAt : -1;
         if (sinceCheer > 0 && !figure.down) y += 0.35 * Math.abs(Math.sin(sinceCheer * 6)) * Math.max(0, 1 - sinceCheer / 3);
@@ -170,8 +156,7 @@ export const figureMethods = {
                 t -= length;
             }
         }
-        const isNetted = figure === this.dragon && this.view.dragon && this.view.dragon.netted && this.time >= this.nettedAt;
-        return isNetted ? "netted" : "idle";
+        return figure === this.dragon && this.netted ? "netted" : "idle";
     },
 
     /** The pose of a movement that repeats: one of four, `name`0 to `name`3. */

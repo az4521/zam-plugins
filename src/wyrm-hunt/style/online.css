@@ -1,0 +1,111 @@
+/* ==== Online matches (view/Online.jsx) ============================================================
+   Only the online build has these styles (see STYLES in build.mjs). */
+
+.online-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 14px;
+    margin-top: 12px;
+}
+.online-start .note {
+    flex-basis: 100%;
+}
+.field {
+    display: grid;
+    gap: 3px;
+    font-size: 15px;
+    color: var(--ink-2);
+}
+.online-start input,
+.online-card input {
+    min-height: 40px;
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid var(--paper-4);
+    border-radius: 7px;
+    background: var(--paper-0);
+    color: var(--ink);
+    font: inherit;
+    font-size: 17px;
+}
+/* over the board's part of the screen, so it covers no ledger and nothing the rail says (board/areas.js) */
+.online-overlay {
+    position: absolute;
+    inset: var(--board);
+    z-index: 9;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 10px;
+}
+/* it lets taps through to the board; "#app > section > *" would catch them */
+#app > section.game > .online-overlay {
+    pointer-events: none;
+}
+.online-overlay > * {
+    pointer-events: auto;
+}
+.online-status {
+    /* there is nothing to tap, and there may be a hex under it */
+    pointer-events: none;
+    padding: 4px 12px;
+    border-radius: 7px;
+    background: rgba(27, 20, 14, 0.78);
+    color: var(--paper-0);
+    font-size: 15px;
+}
+.online-status.warn {
+    background: rgba(124, 29, 20, 0.88);
+}
+.online-card {
+    display: grid;
+    gap: 10px;
+    width: min(440px, 100%);
+    padding: 18px 20px;
+    font-size: 16px;
+}
+.online-card.compact {
+    padding: 12px 16px;
+    gap: 6px;
+}
+.online-card h2 {
+    margin: 0;
+    font-size: 21px;
+}
+.online-card p {
+    margin: 0;
+}
+.online-card .dim {
+    color: var(--ink-2);
+}
+.online-card .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.online-wait {
+    flex-basis: 100%;
+    margin: 0;
+    text-align: center;
+    color: var(--paper-0);
+    font-size: 17px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.online-notice {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    z-index: 40;
+    translate: -50% -50%;
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    width: min(420px, calc(100vw - 24px));
+    padding: 26px;
+    font-size: 18px;
+    text-align: center;
+}
+.online-notice p {
+    margin: 0;
+}

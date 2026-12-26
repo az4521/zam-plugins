@@ -35,117 +35,108 @@ function loadImage(url) {
     });
 }
 
-/** A card-shaped picture in a gilt frame, turned by `angle` around its centre. */
-function framedArt(c, img, x, y, w, h, angle, edge) {
-    c.save();
-    c.translate(x + w / 2, y + h / 2);
-    c.rotate(angle);
-    c.shadowColor = "rgba(0, 0, 0, 0.7)";
-    c.shadowBlur = 24;
-    c.shadowOffsetY = 8;
-    c.fillStyle = "#1d1611";
-    c.beginPath();
-    c.roundRect(-w / 2, -h / 2, w, h, 12);
-    c.fill();
-    c.shadowColor = "transparent";
-    c.lineWidth = 4;
-    c.strokeStyle = edge;
-    c.stroke();
+/** Where the line between the two sides meets the card's upper and lower edge. */
+const SPLIT = { top: 416, bottom: 386 };
+
+/**
+ * One side of the card: its picture `img`, `scale` times its size with its upper left corner at (x, y), cut off at
+ * the line between the sides, and light of `colour` that falls on its figures from (lightX, lightY).
+ */
+function drawSide(c, img, { edge, x, y, scale, colour, lightX, lightY }) {
     c.save();
     c.beginPath();
-    c.roundRect(-w / 2 + 7, -h / 2 + 7, w - 14, h - 14, 8);
+    c.moveTo(edge, 0);
+    c.lineTo(SPLIT.top, 0);
+    c.lineTo(SPLIT.bottom, CARD_H);
+    c.lineTo(edge, CARD_H);
     c.clip();
-    const back = c.createRadialGradient(0, -h * 0.1, 10, 0, 0, h * 0.7);
-    back.addColorStop(0, "#5a4430");
-    back.addColorStop(1, "#16100c");
-    c.fillStyle = back;
-    c.fillRect(-w / 2, -h / 2, w, h);
-    if (img) {
-        // cover the frame, like object-fit: cover
-        const k = Math.max((w - 14) / img.width, (h - 14) / img.height);
-        c.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
-    }
-    c.restore();
-    c.lineWidth = 1.5;
-    c.strokeStyle = "rgba(226, 180, 82, 0.7)";
-    c.beginPath();
-    c.roundRect(-w / 2 + 7, -h / 2 + 7, w - 14, h - 14, 8);
-    c.stroke();
+    if (img) c.drawImage(img, x, y, img.width * scale, img.height * scale);
+
+    // brightens what the picture shows and leaves the dark dark, so the figures stand out in a small preview
+    const light = c.createRadialGradient(lightX, lightY, 20, lightX, lightY, 330);
+    light.addColorStop(0, colour);
+    light.addColorStop(1, "rgba(0, 0, 0, 0)");
+    c.globalCompositeOperation = "color-dodge";
+    c.fillStyle = light;
+    c.fillRect(0, 0, CARD_W, CARD_H);
     c.restore();
 }
 
-// The card is drawn here from the board's own rendered pictures: the dragon on the left, the
-// three dwarves on the right, the title between them. A card already posted in this room is
-// reused when its bytes match; otherwise one is uploaded and pointed at, as Four in a Row does.
-async function drawInviteCard() {
-    const cv = document.createElement("canvas");
-    cv.width = CARD_W;
-    cv.height = CARD_H;
-    const c = cv.getContext("2d");
-    const art = (kind) => (ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(kind) : null);
-    const [dragon, dwarves] = await Promise.all([loadImage(art("side0")), loadImage(art("side1"))]);
-    await document.fonts.load('400 60px "Almendra SC"').catch(() => {});
-
-    // a dark valley lit by the dragon's fire from the left and cold daylight from the right
-    c.fillStyle = "#120d0a";
-    c.fillRect(0, 0, CARD_W, CARD_H);
-    const fire = c.createRadialGradient(170, 250, 20, 170, 250, 420);
-    fire.addColorStop(0, "rgba(200, 70, 25, 0.55)");
-    fire.addColorStop(1, "rgba(200, 70, 25, 0)");
-    c.fillStyle = fire;
-    c.fillRect(0, 0, CARD_W, CARD_H);
-    const day = c.createRadialGradient(640, 230, 20, 640, 230, 420);
-    day.addColorStop(0, "rgba(70, 120, 150, 0.45)");
-    day.addColorStop(1, "rgba(70, 120, 150, 0)");
-    c.fillStyle = day;
-    c.fillRect(0, 0, CARD_W, CARD_H);
-    // embers drifting up from the dragon's side
-    for (let i = 0; i < 60; i++) {
-        const x = (i * 97) % 420;
-        const y = CARD_H - ((i * 151) % 360);
-        const r = 1 + ((i * 7) % 3);
-        c.fillStyle = `rgba(255, ${150 + ((i * 13) % 80)}, 60, ${0.25 + ((i * 17) % 50) / 100})`;
+/** Embers that drift up from the dragon's side. */
+function drawEmbers(c) {
+    for (let i = 0; i < 46; i++) {
+        const x = (i * 97) % 430;
+        const y = CARD_H - ((i * 151) % 400);
+        const r = 0.7 + ((i * 7) % 3) * 0.5;
+        c.fillStyle = `rgba(255, ${140 + ((i * 13) % 80)}, 60, ${0.3 + ((i * 17) % 50) / 100})`;
         c.beginPath();
         c.arc(x, y, r, 0, Math.PI * 2);
         c.fill();
     }
+}
 
-    framedArt(c, dragon, 36, 70, 230, 310, -0.07, "#a8291d");
-    framedArt(c, dwarves, CARD_W - 266, 70, 230, 310, 0.07, "#3e6e8c");
+/** The title at the foot of the card, on the dark that the ground fades into. */
+function drawTitle(c) {
+    const dark = c.createLinearGradient(0, 225, 0, CARD_H);
+    dark.addColorStop(0, "rgba(14, 10, 8, 0)");
+    dark.addColorStop(0.42, "rgba(14, 10, 8, 0.86)");
+    dark.addColorStop(1, "rgba(14, 10, 8, 0.97)");
+    c.fillStyle = dark;
+    c.fillRect(0, 225, CARD_W, CARD_H - 225);
 
-    // the title and the challenge between the two sides
     c.textAlign = "center";
     c.shadowColor = "rgba(0, 0, 0, 0.9)";
-    c.shadowBlur = 10;
+    c.shadowBlur = 12;
     c.shadowOffsetY = 3;
-    const gold = c.createLinearGradient(0, 120, 0, 190);
+    const gold = c.createLinearGradient(0, 310, 0, 370);
     gold.addColorStop(0, "#fff1c4");
     gold.addColorStop(1, "#e2b452");
     c.fillStyle = gold;
-    c.font = '400 58px "Almendra SC", Georgia, serif';
-    c.fillText("Wyrm", CARD_W / 2, 150);
-    c.fillText("Hunt", CARD_W / 2, 206);
+    c.font = '400 78px "Almendra SC", Georgia, serif';
+    c.fillText("Wyrm Hunt", CARD_W / 2, 364);
     c.fillStyle = "#e9dcc0";
-    c.font = '400 24px "Almendra", Georgia, serif';
-    c.fillText("Dragon vs. dwarves", CARD_W / 2, 272);
-    c.fillStyle = "#b9a98c";
-    c.font = '400 18px "Almendra", Georgia, serif';
-    c.fillText("A card game for two", CARD_W / 2, 302);
+    c.font = '400 23px "Almendra", Georgia, serif';
+    c.fillText("One dragon against three dwarves: a card game for two", CARD_W / 2, 399);
     c.shadowColor = "transparent";
-    // a thin gilt rule under the title
-    c.strokeStyle = "rgba(226, 180, 82, 0.6)";
-    c.lineWidth = 1.5;
+}
+
+/**
+ * The card as a PNG, `scale` times its size of CARD_W by CARD_H, from the board's own rendered pictures: the dragon on
+ * the left, the three dwarves on the right, the title below. A card already posted in this room is reused when its
+ * bytes match; otherwise one is uploaded and pointed at, as Four in a Row does.
+ */
+async function drawInviteCard(scale = 1) {
+    const cv = document.createElement("canvas");
+    cv.width = CARD_W * scale;
+    cv.height = CARD_H * scale;
+    const c = cv.getContext("2d");
+    c.scale(scale, scale);
+    c.imageSmoothingQuality = "high";
+    const art = (kind) => (ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(kind) : null);
+    const [dragon, dwarves] = await Promise.all([loadImage(art("side0")), loadImage(art("side1"))]);
+    await Promise.all(['400 78px "Almendra SC"', '400 23px "Almendra"'].map((font) => document.fonts.load(font))).catch(() => {});
+
+    c.fillStyle = "#120d0a";
+    c.fillRect(0, 0, CARD_W, CARD_H);
+    // the lobby may show the pictures at another size than the bake's 720 pixels
+    const across = (img, width) => (img ? width / img.width : 1);
+    // the dragon in the light of his own fire, the dwarves in cold daylight
+    drawSide(c, dragon, { edge: 0, x: -14, y: -52, scale: across(dragon, 432), colour: "rgba(150, 105, 75, 0.5)", lightX: 200, lightY: 170 });
+    drawSide(c, dwarves, { edge: CARD_W, x: 386, y: -49, scale: across(dwarves, 420), colour: "rgba(135, 150, 165, 0.5)", lightX: 600, lightY: 170 });
+
+    // a gilt line between the sides
+    const gilt = c.createLinearGradient(0, 0, 0, 300);
+    gilt.addColorStop(0, "#e2b452");
+    gilt.addColorStop(1, "rgba(226, 180, 82, 0)");
+    c.strokeStyle = gilt;
+    c.lineWidth = 2.5;
     c.beginPath();
-    c.moveTo(CARD_W / 2 - 80, 228);
-    c.lineTo(CARD_W / 2 + 80, 228);
+    c.moveTo(SPLIT.top, 0);
+    c.lineTo(SPLIT.bottom, CARD_H);
     c.stroke();
-    c.fillStyle = "#e2b452";
-    c.beginPath();
-    c.moveTo(CARD_W / 2, 222);
-    c.lineTo(CARD_W / 2 + 6, 228);
-    c.lineTo(CARD_W / 2, 234);
-    c.lineTo(CARD_W / 2 - 6, 228);
-    c.fill();
+
+    drawEmbers(c);
+    drawTitle(c);
     return new Promise((resolve) => cv.toBlob(resolve, "image/png"));
 }
 // ?perf exposes the card drawing, to look at the card from the console

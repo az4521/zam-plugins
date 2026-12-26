@@ -32,9 +32,9 @@ export const FACINGS = [0, degrees(-60), degrees(-120), degrees(-180)];
  * round and round.
  */
 export const DRAGON_SHEET = {
-    halfSize: 2.6,
+    halfSize: 2.9,
     lift: 1.15,
-    detail: 140,
+    detail: 130,
     poses: {
         // seen from the side it glances outward, which keeps its head clear of its wing
         idle: ["idle", [0, 2, 2, 0]],
@@ -61,7 +61,7 @@ export const FLIGHT_SHEET = {
 };
 
 const ATTACKS = ["2H_Ranged_Shoot", "1H_Melee_Attack_Chop", "Dualwield_Melee_Attack_Slice"];
-const IDLES = ["2H_Melee_Idle", "Idle", "Idle"];
+export const IDLES = ["2H_Melee_Idle", "Idle", "Idle"];
 export const DWARF_SHEET = {
     halfSize: 1.35,
     lift: 0.35,
