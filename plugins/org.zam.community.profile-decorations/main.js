@@ -2691,52 +2691,256 @@ function installOverlays(zam, store) {
   // first, so making those siblings positioned too puts them back on top.
   // Reverted with the row (clearStyles / unliftRowChildren).
   // Video nameplates (often WebM with alpha, which no GPU decoder handles)
-  // were decoded in software for every row at once, all the time. They now
-  // rest on their first frame and play only while that row is hovered.
-  const hoverArmed = /* @__PURE__ */ new Map();
-  function armVideoHover(row, video) {
-    hoverArmed.get(row)?.();
-    const play = () => {
-      if (document.hidden || prefersReducedMotion() && !alwaysAnimate()) return;
-      void video.play().catch(() => {
-      });
+  // rest on their first-frame still. A <video> exists only while its row
+  // should play (see createNameplate), so a closed drawer, an off-screen row
+  // or a drawer that is moving holds no decoder.
+  const nameplates = /* @__PURE__ */ new Map();
+  const nameplateByWrapper = /* @__PURE__ */ new Map();
+  let nameplateView = null;
+  // Drawer element -> { observer, players }: one attribute observer per
+  // drawer, watching only data-drawer-motion (not the whole document).
+  const drawerWatch = /* @__PURE__ */ new Map();
+  const NAMEPLATE_SETTLE_MS = 300;
+  const DRAWER_MOTION = "data-drawer-motion";
+  function nameplateViewObserver() {
+    if (nameplateView || typeof IntersectionObserver !== "function") return nameplateView;
+    nameplateView = new IntersectionObserver((entries) => {
+      for (const entry of entries) nameplateByWrapper.get(entry.target)?.setInView(entry.isIntersecting);
+    });
+    return nameplateView;
+  }
+  // The drawer a row lives in: the closest element carrying the motion
+  // attribute, else the nearest fixed ancestor (the mobile drawer is one).
+  function drawerOfRow(row) {
+    try {
+      const marked = row.closest(`[${DRAWER_MOTION}]`);
+      if (marked) return marked;
+      for (let node = row.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (window.getComputedStyle(node).position === "fixed") return node;
+      }
+    } catch {
+    }
+    return null;
+  }
+  function watchDrawer(drawer, np) {
+    let entry = drawerWatch.get(drawer);
+    if (!entry) {
+      const players = /* @__PURE__ */ new Set();
+      let observer = null;
+      try {
+        observer = new MutationObserver(() => {
+          const moving = drawer.hasAttribute(DRAWER_MOTION);
+          for (const player of [...players]) player.setMoving(moving);
+        });
+        observer.observe(drawer, { attributes: true, attributeFilter: [DRAWER_MOTION] });
+      } catch {
+        observer = null;
+      }
+      entry = { observer, players };
+      drawerWatch.set(drawer, entry);
+    }
+    entry.players.add(np);
+  }
+  function unwatchDrawer(drawer, np) {
+    const entry = drawerWatch.get(drawer);
+    if (!entry) return;
+    entry.players.delete(np);
+    if (entry.players.size) return;
+    drawerWatch.delete(drawer);
+    try {
+      entry.observer?.disconnect();
+    } catch {
+    }
+  }
+  // One player per video nameplate row: the still (an <img>, always there
+  // once made) and, only while playing, a <video> layered over it.
+  function createNameplate(row, wrapper) {
+    const np = {
+      wrapper,
+      mxc: null,
+      img: null,
+      video: null,
+      failed: false,
+      hovered: false,
+      inView: false,
+      settled: false,
+      moving: false,
+      drawer: null,
+      settleTimer: null,
+      disposed: false
     };
-    const stop = () => {
+    const clearSettle = () => {
+      if (np.settleTimer === null) return;
+      window.clearTimeout(np.settleTimer);
+      np.settleTimer = null;
+    };
+    const teardownVideo = () => {
+      const video = np.video;
+      if (!video) return;
+      np.video = null;
+      video.removeEventListener("playing", np.onPlaying);
+      video.removeEventListener("error", np.onError);
       try {
         video.pause();
       } catch {
       }
-    };
-    const pause = () => {
-      if (!alwaysAnimate()) stop();
-    };
-    // Plays or pauses to match the setting and the pointer right now.
-    const sync = () => {
-      let on = alwaysAnimate();
-      if (!on && !prefersReducedMotion()) {
-        try {
-          on = row.matches(":hover");
-        } catch {
-        }
+      video.removeAttribute("data-pd-live");
+      // Dropping the source and reloading releases the decoder.
+      try {
+        video.removeAttribute("src");
+        video.load();
+      } catch {
       }
-      if (on) play();
-      else stop();
+      video.remove();
     };
-    row.addEventListener("mouseenter", play);
-    row.addEventListener("mouseleave", pause);
-    const disarm = () => {
-      row.removeEventListener("mouseenter", play);
-      row.removeEventListener("mouseleave", pause);
-      stop();
-      hoverArmed.delete(row);
+    const wantsPlay = () => {
+      if (document.hidden || !np.inView || !np.settled) return false;
+      return alwaysAnimate() || !prefersReducedMotion() && np.hovered;
     };
-    disarm.sync = sync;
-    disarm.video = video;
-    hoverArmed.set(row, disarm);
-    sync();
+    const ensureVideo = () => {
+      if (np.video || np.failed || !np.mxc) return;
+      const url = store.videoUrl(np.mxc);
+      if (!url) return;
+      const video = document.createElement("video");
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.setAttribute("aria-hidden", "true");
+      video.addEventListener("playing", np.onPlaying);
+      video.addEventListener("error", np.onError);
+      video.src = url;
+      // After the still in the wrapper, so it paints above it.
+      wrapper.append(video);
+      np.video = video;
+    };
+    const sync = () => {
+      if (np.disposed) return;
+      if (np.moving) {
+        // The drawer is moving: hold on the still. Pause at once; the
+        // decoder is freed once it is at rest (or the row is off screen).
+        const video = np.video;
+        if (video) {
+          try {
+            video.pause();
+          } catch {
+          }
+          video.removeAttribute("data-pd-live");
+        }
+        return;
+      }
+      if (!wantsPlay()) {
+        teardownVideo();
+        return;
+      }
+      ensureVideo();
+      if (np.video?.paused) void np.video.play().catch(() => {});
+    };
+    np.onPlaying = () => {
+      np.video?.setAttribute("data-pd-live", "");
+    };
+    np.onError = () => {
+      teardownVideo();
+      np.failed = true;
+    };
+    np.onEnter = () => {
+      np.hovered = true;
+      sync();
+    };
+    np.onLeave = () => {
+      np.hovered = false;
+      sync();
+    };
+    np.setInView = (inView) => {
+      if (np.disposed || inView === np.inView) return;
+      np.inView = inView;
+      clearSettle();
+      np.settled = false;
+      if (inView) {
+        // Older Zam never sets the motion attribute: a row that just came on
+        // screen (often during a slide) waits a moment before it plays.
+        np.settleTimer = window.setTimeout(() => {
+          np.settleTimer = null;
+          np.settled = true;
+          sync();
+        }, NAMEPLATE_SETTLE_MS);
+      } else {
+        sync();
+      }
+    };
+    np.setMoving = (moving) => {
+      if (np.disposed || moving === np.moving) return;
+      np.moving = moving;
+      sync();
+    };
+    const bindDrawer = () => {
+      if (np.drawer) unwatchDrawer(np.drawer, np);
+      np.drawer = drawerOfRow(row);
+      np.moving = !!np.drawer?.hasAttribute(DRAWER_MOTION);
+      if (np.drawer) watchDrawer(np.drawer, np);
+    };
+    np.update = (mxc, still) => {
+      if (np.disposed) return;
+      if (mxc !== np.mxc) {
+        teardownVideo();
+        np.mxc = mxc;
+        np.failed = false;
+      }
+      if (still) {
+        if (!np.img) {
+          const img = document.createElement("img");
+          img.alt = "";
+          img.draggable = false;
+          img.setAttribute("aria-hidden", "true");
+          wrapper.prepend(img);
+          np.img = img;
+        }
+        if (np.img.getAttribute("src") !== still) np.img.src = still;
+      } else if (np.img) {
+        np.img.remove();
+        np.img = null;
+      }
+      if (np.drawer && !np.drawer.isConnected) bindDrawer();
+      sync();
+    };
+    np.dispose = () => {
+      if (np.disposed) return;
+      np.disposed = true;
+      clearSettle();
+      row.removeEventListener("mouseenter", np.onEnter);
+      row.removeEventListener("mouseleave", np.onLeave);
+      if (np.drawer) unwatchDrawer(np.drawer, np);
+      np.drawer = null;
+      teardownVideo();
+      try {
+        nameplateView?.unobserve(wrapper);
+      } catch {
+      }
+      nameplateByWrapper.delete(wrapper);
+      if (nameplates.get(row) === np) nameplates.delete(row);
+      wrapper.remove();
+    };
+    bindDrawer();
+    try {
+      np.hovered = row.matches(":hover");
+    } catch {
+    }
+    row.addEventListener("mouseenter", np.onEnter);
+    row.addEventListener("mouseleave", np.onLeave);
+    nameplateByWrapper.set(wrapper, np);
+    const view = nameplateViewObserver();
+    if (view) view.observe(wrapper);
+    else np.setInView(true);
+    return np;
+  }
+  function armVideoHover(row, wrapper, mxc, still) {
+    nameplates.get(row)?.dispose();
+    const np = createNameplate(row, wrapper);
+    nameplates.set(row, np);
+    np.update(mxc, still);
   }
   function disarmVideoHover(row) {
-    hoverArmed.get(row)?.();
+    nameplates.get(row)?.dispose();
   }
   function liftRowChildren(row, video) {
     let kids = liftedChildren.get(row);
@@ -2799,62 +3003,61 @@ function installOverlays(zam, store) {
     }
     if (video && isVideoValue(video)) {
       const url = store.videoUrl(video.mxc);
-      if (!url) {
+      const still = store.videoPosterUrl(video.mxc);
+      if (!url && !still) {
         if (existing) {
-        existing.remove();
-        disarmVideoHover(row);
-      }
+          existing.remove();
+          disarmVideoHover(row);
+        }
         unliftRowChildren(row);
         row.removeAttribute("data-pd-np");
         unmarkNameplateText(row);
         return;
       }
-      const still = store.videoPosterUrl(video.mxc) ?? BLANK_POSTER;
-      if (existing instanceof HTMLVideoElement) {
-        const resrc = existing.getAttribute("src") !== url;
-        if (resrc) existing.src = url;
-        if (existing.getAttribute("poster") !== still) existing.poster = still;
+      const player = nameplates.get(row);
+      if (existing && player && player.wrapper === existing) {
         liftRowChildren(row, existing);
-        // clearStyles() on this row (e.g. when an avatar inside it is
-        // re-rendered, its anchor being the row) disarms the video, which
-        // left it paused for good: re-arm it. A new source starts paused, so
-        // play it again if it should be playing.
-        if (hoverArmed.get(row)?.video !== existing) armVideoHover(row, existing);
-        else if (resrc) hoverArmed.get(row)?.sync?.();
+        player.update(video.mxc, still);
         return;
       }
       if (existing) {
         existing.remove();
         disarmVideoHover(row);
       }
-      const node = document.createElement("video");
-      node.poster = still;
-      node.setAttribute("data-pd-nameplate-video", "yes");
-      node.className = "zam-pd-nameplate-video";
-      node.src = url;
-      node.muted = true;
-      node.loop = true;
-      node.playsInline = true;
-      node.preload = "auto";
-      row.prepend(node);
-      liftRowChildren(row, node);
-      armVideoHover(row, node);
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-pd-nameplate-video", "yes");
+      wrapper.className = "zam-pd-nameplate-video";
+      row.prepend(wrapper);
+      liftRowChildren(row, wrapper);
+      armVideoHover(row, wrapper, video.mxc, still);
     }
   }
-  function dmPeerOf(roomId) {
+  // The rooms m.direct lists, as a set; null when the account has no m.direct
+  // data, in which case every two-person room counts as a DM, as before.
+  function directRoomIds() {
     let direct = null;
-    let members = [];
-    let self = null;
     try {
       direct = zam.matrix.getAccountData("m.direct");
     } catch {
       direct = null;
     }
+    if (!direct || typeof direct !== "object") return null;
+    const rooms = /* @__PURE__ */ new Set();
+    for (const list of Object.values(direct)) {
+      if (Array.isArray(list)) for (const id of list) rooms.add(id);
+    }
+    return rooms;
+  }
+  // `directSet` is passed by repaintAll (read once per pass); undefined reads it.
+  function dmPeerOf(roomId, directSet = directRoomIds()) {
+    if (directSet && !directSet.has(roomId)) return null;
+    let members = [];
     try {
       members = zam.matrix.getMembers(roomId);
     } catch {
       members = [];
     }
+    let self = null;
     try {
       self = selfUserId(zam);
     } catch {
@@ -2862,17 +3065,10 @@ function installOverlays(zam, store) {
     }
     const strangers = members.map((m) => m.userId).filter((id) => id && id !== self);
     if (strangers.length !== 1) return null;
-    const peer = strangers[0];
-    if (direct && typeof direct === "object") {
-      const rooms = Object.values(direct).flatMap(
-        (rooms2) => Array.isArray(rooms2) ? rooms2 : []
-      );
-      if (!rooms.includes(roomId)) return null;
-    }
-    return peer;
+    return strangers[0];
   }
-  function paintDmRow(row, roomId) {
-    const peer = dmPeerOf(roomId);
+  function paintDmRow(row, roomId, directSet) {
+    const peer = dmPeerOf(roomId, directSet);
     if (!peer) {
       clearStyles(row);
       row.querySelector(":scope > [data-pd-nameplate-video]")?.remove();
@@ -2964,10 +3160,11 @@ function installOverlays(zam, store) {
       } catch {
       }
     }
+    const directSet = dmRows.size ? directRoomIds() : null;
     for (const [row, roomId] of dmRows) {
       if (!row.isConnected) continue;
       try {
-        paintDmRow(row, roomId);
+        paintDmRow(row, roomId, directSet);
       } catch {
       }
     }
@@ -2980,6 +3177,9 @@ function installOverlays(zam, store) {
         paintFooter(img);
       } catch {
       }
+    }
+    for (const [row, np] of [...nameplates]) {
+      if (!row.isConnected || !np.wrapper.isConnected) np.dispose();
     }
     flushPlacements();
     pruneAvatarHover();
@@ -3197,11 +3397,11 @@ function installOverlays(zam, store) {
   );
   const stopStore = store.onChange(schedule);
   // Toggling "Always animate" re-syncs the videos and repaints the avatars;
-  // a tab coming back into view starts always-on videos (play() skips hidden).
+  // a tab going hidden or coming back re-syncs them too (hidden never plays).
   const syncVideos = () => {
-    for (const disarm of hoverArmed.values()) {
+    for (const np of [...nameplates.values()]) {
       try {
-        disarm.sync?.();
+        np.sync();
       } catch {
       }
     }
@@ -3216,7 +3416,7 @@ function installOverlays(zam, store) {
   }
   try {
     const onVisible = () => {
-      if (!document.hidden && alwaysAnimate()) syncVideos();
+      syncVideos();
     };
     document.addEventListener("visibilitychange", onVisible);
     disposables.push({
@@ -3348,6 +3548,26 @@ function installOverlays(zam, store) {
       }
     });
     for (const el of inlineStyles.keys()) clearStyles(el);
+    for (const np of [...nameplates.values()]) {
+      try {
+        np.dispose();
+      } catch {
+      }
+    }
+    nameplates.clear();
+    nameplateByWrapper.clear();
+    try {
+      nameplateView?.disconnect();
+    } catch {
+    }
+    nameplateView = null;
+    for (const entry of drawerWatch.values()) {
+      try {
+        entry.observer?.disconnect();
+      } catch {
+      }
+    }
+    drawerWatch.clear();
     liftedChildren.clear();
     for (const disarm of armedDims.values()) {
       try {
@@ -4538,13 +4758,41 @@ var PROFILE_DECORATIONS_CSS = `
     max-width: calc(100% + 8px) !important;
     flex-grow: 0 !important;
 }
+/* Phones and touch screens: no backdrop blur (it is redone on every frame
+   while the drawer slides). A more opaque box in the theme's background
+   colour keeps the text readable instead. The plain rgba is the fallback for
+   engines without color-mix. */
+@media (hover: none), (pointer: coarse) {
+    [data-pd-np-text] {
+        background-color: rgba(0, 0, 0, 0.8);
+        background-color: color-mix(in srgb, var(--zam-bg) 88%, transparent);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
 .zam-pd-nameplate-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.zam-pd-nameplate-video > img,
+.zam-pd-nameplate-video > video {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     pointer-events: none;
+}
+/* The video is transparent until its first frame plays (data-pd-live), so
+   the still shows through and there is no blank flash. */
+.zam-pd-nameplate-video > video {
+    opacity: 0;
+}
+.zam-pd-nameplate-video > video[data-pd-live] {
+    opacity: 1;
 }
 /* The account panel: on phones Zam extends it behind the system's navigation
    bar with bottom padding. The nameplate inherits that padding and paints
@@ -4563,6 +4811,10 @@ var PROFILE_DECORATIONS_CSS = `
     pointer-events: none;
 }
 [data-pd-np="bar"] > .zam-pd-nameplate-video {
+    box-sizing: border-box;
+    padding-bottom: inherit;
+}
+[data-pd-np="bar"] > .zam-pd-nameplate-video > * {
     box-sizing: border-box;
     padding-bottom: inherit;
 }
