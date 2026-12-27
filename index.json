@@ -26,6 +26,14 @@
             "path": "plugins/com.zam.blue-pings"
         },
         {
+            "id": "com.zam.tweet-hosts",
+            "name": "More Tweet Embeds",
+            "version": "1.0.0",
+            "description": "Show tweet cards for links on more sites, such as Nitter instances and other embed mirrors. Add the sites in its settings.",
+            "author": "az4521",
+            "path": "plugins/com.zam.tweet-hosts"
+        },
+        {
             "id": "com.zam.dpdfnet",
             "name": "DPDFNet noise filter",
             "version": "1.3.0",

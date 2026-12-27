@@ -1,0 +1,26 @@
+{
+    "id": "com.zam.tweet-hosts",
+    "name": "More Tweet Embeds",
+    "version": "1.0.0",
+    "minAppVersion": "1.70.3",
+    "description": "Show tweet cards for links on more sites, such as Nitter instances and other embed mirrors. Add the sites in its settings.",
+    "author": "az4521",
+    "entry": "main.js",
+    "settings": [
+        {
+            "key": "sites",
+            "type": "list",
+            "label": "Sites",
+            "description": "Links like site/user/status/123 on these sites get a tweet card. The card is loaded from FxTwitter, not from the site.",
+            "default": [],
+            "fields": [
+                {
+                    "key": "host",
+                    "type": "text",
+                    "label": "Site",
+                    "placeholder": "nitter.net"
+                }
+            ]
+        }
+    ]
+}
