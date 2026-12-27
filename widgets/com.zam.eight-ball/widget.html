@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.9.8",
+                "version": "1.9.9",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -1786,6 +1786,11 @@
                 };
             })();
             /* ============================ END ZAM GAMES ================================ */
+            // Lobby press state. Declared before any game code runs: renderLobby() reads it,
+            // and a call before this line would hit the temporal dead zone.
+            let lobbyPressed = false;
+            let lobbyPressedAt = 0;
+            let lobbyStale = false;
 
 
             /* ---------------------------------------------------------------------------
@@ -2507,10 +2512,11 @@
                     window.localStorage.setItem(key, value);
                 } catch (_) {}
             }
+            // Strips every leading "@" (a doubled one included) before taking the localpart.
             function localpart(userId) {
                 return (
                     String(userId || "")
-                        .replace(/^@/, "")
+                        .replace(/^@+/, "")
                         .split(":")[0] || "someone"
                 );
             }
@@ -2978,6 +2984,13 @@
 
             // ---- Lobby -------------------------------------------------------------------------
             function renderLobby() {
+                // A press older than 5 s counts as released, so a lost pointerup can never
+                // freeze the lobby.
+                if (lobbyPressed && Date.now() - lobbyPressedAt < 5000) {
+                    lobbyStale = true;
+                    return;
+                }
+                lobbyStale = false;
                 const mine = [];
                 const open = [];
                 const done = [];
@@ -3051,6 +3064,27 @@
                 if (empty.dataset.idle === undefined) empty.dataset.idle = empty.textContent.trim();
                 empty.textContent = items.length === 0 && lobbySearching ? "Looking for games..." : empty.dataset.idle;
             }
+            // A redraw between press and release would swap the button and lose the
+            // click, so while games load the lobby waits for the release.
+            $("lobby").addEventListener("pointerdown", () => {
+                lobbyPressed = true;
+                lobbyPressedAt = Date.now();
+            });
+            const releaseLobby = () => {
+                if (!lobbyPressed) return;
+                // The click comes after pointerup, so the redraw waits one task.
+                setTimeout(() => {
+                    lobbyPressed = false;
+                    if (lobbyStale) renderLobby();
+                }, 0);
+            };
+            for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+                window.addEventListener(type, releaseLobby);
+            // A press whose release never arrives (widget hidden, focus leaves) ends here too.
+            window.addEventListener("blur", releaseLobby);
+            document.addEventListener("visibilitychange", () => {
+                if (document.hidden) releaseLobby();
+            });
             function fillList(ul, empty, items, watch) {
                 ul.textContent = "";
                 empty.hidden = items.length > 0;
@@ -3134,12 +3168,7 @@
                 resize();
                 renderGameUi();
                 const seen = Number(storeGet(seenKey(gid))) || 0;
-                if (
-                    animateLast &&
-                    g.last &&
-                    g.last.n > seen &&
-                    g.last.sender !== me
-                ) {
+                if (animateLast && g.last && g.last.n > seen && g.last.sender !== me) {
                     playShot(g.last, () => {});
                 }
                 storeSet(seenKey(gid), String(g.n));
@@ -3277,7 +3306,7 @@
                 st.textContent = text;
                 st.className = cls;
 
-                $("controls").hidden = !canPlay || !!view.anim;
+                $("controls").hidden = !canPlay || (!!view.anim && !view.anim.replay);
                 const finished = s.winner !== -1 || s.cancelled;
                 const canJoin =
                     !finished && mySlot === -1 && !g.players[1];
@@ -3892,7 +3921,7 @@
                     sy: Number(shot.sy) || 0,
                     v: Number(shot.v) || 1,
                 });
-                view.anim = { res, start: performance.now(), onDone };
+                view.anim = { res, start: performance.now(), onDone, replay: true };
                 startShotSounds(view.anim, shot, last.to);
                 $("spin-pop").hidden = true;
                 renderGameUi();
@@ -3931,6 +3960,17 @@
                     return;
                 }
                 requestFrame();
+            }
+            /** On your turn a replay never holds up the table: the first tap ends it. */
+            function skipReplay(g) {
+                const a = view.anim;
+                if (!a || !a.replay || !myTurn(g)) return;
+                view.anim = null;
+                endShotSounds(a);
+                defaultAimIfNeeded(g);
+                renderGameUi();
+                draw();
+                a.onDone && a.onDone();
             }
             function defaultAimIfNeeded(g) {
                 // keep the player's aim if they shoot again; aim fresh after a turn change
@@ -3986,8 +4026,9 @@
                 {
                     const mySlot = slotOf(g, me);
                     const other = g.players[1 - mySlot];
-                    if (to.winner !== -1)
-                        addMention(content, other, "8-Ball: " + to.msg, true);
+                    // Only a shot that hands the turn to the other player mentions them.
+                    // A winning shot ends the game: nobody is on turn, so no mention.
+                    if (to.winner !== -1) addMention(content, null);
                     else if (to.turn !== mySlot)
                         addMention(
                             content,
@@ -4014,6 +4055,12 @@
                 storeSet(seenKey(g.gid), String(n));
                 view.power = 0;
                 view.call = -1;
+                // Spin is for one shot: the next turn starts with the cue ball centred.
+                // Kept aside so a rolled-back shot can put the player's spin back.
+                const prevSpinX = view.spinX;
+                const prevSpinY = view.spinY;
+                view.spinX = 0;
+                view.spinY = 0;
                 view.busy = true;
                 view.anim = { res, start: performance.now(), onDone: null };
                 startShotSounds(view.anim, shot, to);
@@ -4041,6 +4088,8 @@
                     g.n = prevN;
                     g.last = prevLast;
                     g.shots.pop();
+                    view.spinX = prevSpinX;
+                    view.spinY = prevSpinY;
                     view.anim = null;
                     Sfx.play("error");
                     renderGameUi();
@@ -4065,6 +4114,7 @@
             let tablePointer = null;
             canvas.addEventListener("pointerdown", (e) => {
                 const g = current();
+                if (g) skipReplay(g);
                 if (!g || !myTurn(g) || view.anim) return;
                 const [wx, wy] = toWorld(e.clientX, e.clientY);
                 const cue = g.snap.balls.find((b) => b[0] === 0);
@@ -4139,6 +4189,7 @@
 
             canvas.addEventListener("keydown", (e) => {
                 const g = current();
+                if (g) skipReplay(g);
                 if (!g || !myTurn(g) || view.anim) return;
                 const step = e.shiftKey ? 0.002 : 0.02;
                 if (e.key === "ArrowLeft" || e.key === "ArrowDown") view.aim -= step;
@@ -4154,6 +4205,8 @@
                 let pid = null,
                     lastX = 0;
                 strip.addEventListener("pointerdown", (e) => {
+                    const g = current();
+                    if (g) skipReplay(g);
                     pid = e.pointerId;
                     lastX = e.clientX;
                     strip.setPointerCapture(pid);
@@ -4183,6 +4236,8 @@
                     scheduleDraw();
                 }
                 track.addEventListener("pointerdown", (e) => {
+                    const g = current();
+                    if (g) skipReplay(g);
                     pid = e.pointerId;
                     track.setPointerCapture(pid);
                     $("spin-pop").hidden = true;
@@ -4240,6 +4295,8 @@
                     updateSpinDots();
                 }
                 pad.addEventListener("pointerdown", (e) => {
+                    const g = current();
+                    if (g) skipReplay(g);
                     pid = e.pointerId;
                     pad.setPointerCapture(pid);
                     set(e);
@@ -4249,9 +4306,13 @@
                 });
                 pad.addEventListener("pointerup", () => (pid = null));
                 $("spin-btn").addEventListener("click", () => {
+                    const g = current();
+                    if (g) skipReplay(g);
                     $("spin-pop").hidden = !$("spin-pop").hidden;
                 });
                 $("spin-reset").addEventListener("click", () => {
+                    const g = current();
+                    if (g) skipReplay(g);
                     view.spinX = 0;
                     view.spinY = 0;
                     updateSpinDots();
@@ -4313,13 +4374,10 @@
                 if (opponent) content.opponent = opponent;
                 if (rematchOf) content.rematch = rematchOf;
                 ZamGames.genesis(content);
-                // A rematch posted to the chat mentions the opponent there instead.
+                // No mention for a rematch: whoever starts it breaks, and that shot
+                // tells the opponent once it is their turn.
                 const invite = $("post-invite").checked;
-                addMention(
-                    content,
-                    invite ? null : opponent,
-                    nameOf(me) + " wants a rematch at 8-Ball.",
-                );
+                addMention(content, null);
                 let r;
                 try {
                     r = await sendGameEvent(content);
@@ -4373,12 +4431,9 @@
                     return;
                 }
                 view.resignArmed = false;
+                // Resigning ends the game, so nobody is on turn: no mention.
                 const content = { v: 1, kind: "resign", game: g.gid };
-                addMention(
-                    content,
-                    g.players[1 - slotOf(g, me)],
-                    nameOf(me) + " resigned your 8-Ball game.",
-                );
+                addMention(content, null);
                 // Resigning ends the game: the other player wins (no one wins a cancel).
                 const other = g.players[1] ? seatUser(g, 1 - slotOf(g, me)) : null;
                 const end = { winners: other ? [other] : [] };
@@ -4405,7 +4460,10 @@
                 const g = current();
                 if (!g) return;
                 const content = { v: 1, kind: "join", game: g.gid };
-                addMention(content, g.players[0], nameOf(me) + " joined your 8-Ball game.");
+                // A host who already took their shot is not on turn: no mention.
+                if (g.snap.turn === 0)
+                    addMention(content, g.players[0], nameOf(me) + " joined your 8-Ball game. Your turn.", true);
+                else addMention(content, null);
                 try {
                     const r = await sendLinked(g.gid, content);
                     ingest(
@@ -5940,9 +5998,12 @@
             // member's display name there, which plain text cannot. The link alone
             // does not notify anyone; m.mentions decides that.
             function userPill(userId) {
+                // One "@" in front of the id, whatever the stored form (a doubled one breaks the link).
+                const id = "@" + String(userId || "").replace(/^@+/, "");
                 return (
-                    '<a href="https://matrix.to/#/' + escapeHtml(userId) + '">' +
-                    escapeHtml(nameOf(userId)) + "</a>"
+                    '<a href="https://matrix.to/#/' + escapeHtml(id) + '">' +
+                    // Zam only turns link text into a mention if it starts with "@".
+                    escapeHtml("@" + nameOf(userId).replace(/^@+/, "")) + "</a>"
                 );
             }
 
@@ -5974,7 +6035,7 @@
                             info: { mimetype: "image/webp", w: INVITE_CARD.w, h: INVITE_CARD.h, size: file.size },
                         };
                         content[LAUNCH_KEY] = launch;
-                        content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                        content["m.mentions"] = {};
                         rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
                         return;
                     } catch (e) {
@@ -5989,7 +6050,7 @@
                         formatted_body: "\u{1F3B1} " + html,
                     };
                     content[LAUNCH_KEY] = launch;
-                    content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                    content["m.mentions"] = {};
                     rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
                 }
             }
