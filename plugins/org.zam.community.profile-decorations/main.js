@@ -2836,6 +2836,8 @@ function installOverlays(zam, store) {
       ensureVideo();
       if (np.video?.paused) void np.video.play().catch(() => {});
     };
+    // The setting and visibility listeners (syncVideos) call this too.
+    np.sync = sync;
     np.onPlaying = () => {
       np.video?.setAttribute("data-pd-live", "");
     };
