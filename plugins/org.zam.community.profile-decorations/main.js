@@ -4822,7 +4822,10 @@ var PROFILE_DECORATIONS_CSS = `
 }
 /* The selected DM row paints an opaque gradient on its inner button, which
    hid the nameplate on the wrapper behind it. See-through instead, keeping
-   the accent bar. */
+   the accent bar. Zam marks the row with .selected-room; older versions
+   used an inline border style. */
+[data-zam-region="room-list"] [data-room-id][style*="background-image"] button.selected-room,
+[data-zam-region="room-list"] [data-room-id]:has(> [data-pd-nameplate-video]) button.selected-room,
 [data-zam-region="room-list"] [data-room-id][style*="background-image"] button[style*="border-inline-start"],
 [data-zam-region="room-list"] [data-room-id]:has(> [data-pd-nameplate-video]) button[style*="border-inline-start"] {
     background: linear-gradient(to var(--end-side), rgba(0, 0, 0, 0.15) 85%, transparent) !important;
