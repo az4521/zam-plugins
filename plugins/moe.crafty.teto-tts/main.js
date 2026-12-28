@@ -383299,6 +383299,7 @@ const MESSAGES = {
     tlStopped: "The server stopped answering.",
     tlRefusedCode: "The server refused the connection ({code}).",
     tlRefused: "The server refused the connection.",
+    proxyRefused: "The proxy refused the connection ({code}).",
     tlLong: "The server's answer is too long.",
     tlKeys: "The server changed its keys.",
     tlHttp: "HTTP {status} from {host}",
@@ -383396,6 +383397,7 @@ const MESSAGES = {
     tlStopped: "\u0723\u071d\u072a\u0712\u072a \u0726\u0723\u0729\u0720\u0717 \u0721\u0722 \u0726\u0722\u071d\u072c\u0710.",
     tlRefusedCode: "\u0723\u071d\u072a\u0712\u072a \u0720\u0710 \u0729\u0712\u0720\u0720\u0717 \u0710\u071a\u071d\u0715\u0718\u072c\u0710 ({code}).",
     tlRefused: "\u0723\u071d\u072a\u0712\u072a \u0720\u0710 \u0729\u0712\u0720\u0720\u0717 \u0710\u071a\u071d\u0715\u0718\u072c\u0710.",
+    proxyRefused: "Proxy \u0720\u0710 \u0729\u0712\u0720\u0720\u0717 \u0710\u071a\u071d\u0715\u0718\u072c\u0710 ({code}).",
     tlLong: "\u0726\u0722\u071d\u072c\u0710 \u0715\u0723\u071d\u072a\u0712\u072a \u071d\u072a\u071d\u071f\u072c\u0710 \u071d\u0720\u0717\u0307 \u071d\u072c\u071d\u072a.",
     tlKeys: "\u0723\u071d\u072a\u0712\u072a \u072b\u071a\u0720\u0726\u0720\u0717 \u0729\u0720\u071d\u0715\u0308\u0710 \u0715\u071d\u0717.",
     tlHttp: "HTTP {status} \u0721\u0722 {host}",
@@ -383493,6 +383495,7 @@ const MESSAGES = {
     tlStopped: "Der Server antwortet nicht mehr.",
     tlRefusedCode: "Der Server hat die Verbindung abgelehnt ({code}).",
     tlRefused: "Der Server hat die Verbindung abgelehnt.",
+    proxyRefused: "Der Proxy hat die Verbindung abgelehnt ({code}).",
     tlLong: "Die Antwort des Servers ist zu lang.",
     tlKeys: "Der Server hat seine Schl\u00fcssel ge\u00e4ndert.",
     tlHttp: "HTTP {status} von {host}",
@@ -383590,6 +383593,7 @@ const MESSAGES = {
     tlStopped: "El servidor dej\u00f3 de responder.",
     tlRefusedCode: "El servidor rechaz\u00f3 la conexi\u00f3n ({code}).",
     tlRefused: "El servidor rechaz\u00f3 la conexi\u00f3n.",
+    proxyRefused: "El proxy rechaz\u00f3 la conexi\u00f3n ({code}).",
     tlLong: "La respuesta del servidor es demasiado larga.",
     tlKeys: "El servidor cambi\u00f3 sus claves.",
     tlHttp: "HTTP {status} desde {host}",
@@ -383687,6 +383691,7 @@ const MESSAGES = {
     tlStopped: "Le serveur ne r\u00e9pond plus.",
     tlRefusedCode: "Le serveur a refus\u00e9 la connexion ({code}).",
     tlRefused: "Le serveur a refus\u00e9 la connexion.",
+    proxyRefused: "Le proxy a refus\u00e9 la connexion ({code}).",
     tlLong: "La r\u00e9ponse du serveur est trop longue.",
     tlKeys: "Le serveur a chang\u00e9 ses cl\u00e9s.",
     tlHttp: "HTTP {status} depuis {host}",
@@ -383784,6 +383789,7 @@ const MESSAGES = {
     tlStopped: "\u30b5\u30fc\u30d0\u30fc\u304c\u5fdc\u7b54\u3057\u306a\u304f\u306a\u308a\u307e\u3057\u305f\u3002",
     tlRefusedCode: "\u30b5\u30fc\u30d0\u30fc\u304c\u63a5\u7d9a\u3092\u62d2\u5426\u3057\u307e\u3057\u305f\uff08{code}\uff09\u3002",
     tlRefused: "\u30b5\u30fc\u30d0\u30fc\u304c\u63a5\u7d9a\u3092\u62d2\u5426\u3057\u307e\u3057\u305f\u3002",
+    proxyRefused: "\u30d7\u30ed\u30ad\u30b7\u304c\u63a5\u7d9a\u3092\u62d2\u5426\u3057\u307e\u3057\u305f\uff08{code}\uff09\u3002",
     tlLong: "\u30b5\u30fc\u30d0\u30fc\u306e\u5fdc\u7b54\u304c\u9577\u3059\u304e\u307e\u3059\u3002",
     tlKeys: "\u30b5\u30fc\u30d0\u30fc\u304c\u9375\u3092\u5909\u66f4\u3057\u307e\u3057\u305f\u3002",
     tlHttp: "{host} \u304b\u3089\u306e HTTP {status}",
@@ -383881,6 +383887,7 @@ const MESSAGES = {
     tlStopped: "O servidor parou de responder.",
     tlRefusedCode: "O servidor recusou a conex\u00e3o ({code}).",
     tlRefused: "O servidor recusou a conex\u00e3o.",
+    proxyRefused: "O proxy recusou a conex\u00e3o ({code}).",
     tlLong: "A resposta do servidor \u00e9 longa demais.",
     tlKeys: "O servidor trocou suas chaves.",
     tlHttp: "HTTP {status} de {host}",
@@ -383978,6 +383985,7 @@ const MESSAGES = {
     tlStopped: "\u0421\u0435\u0440\u0432\u0435\u0440 \u043f\u0435\u0440\u0435\u0441\u0442\u0430\u043b \u043e\u0442\u0432\u0435\u0447\u0430\u0442\u044c.",
     tlRefusedCode: "\u0421\u0435\u0440\u0432\u0435\u0440 \u043e\u0442\u043a\u043b\u043e\u043d\u0438\u043b \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 ({code}).",
     tlRefused: "\u0421\u0435\u0440\u0432\u0435\u0440 \u043e\u0442\u043a\u043b\u043e\u043d\u0438\u043b \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435.",
+    proxyRefused: "\u041f\u0440\u043e\u043a\u0441\u0438 \u043e\u0442\u043a\u043b\u043e\u043d\u0438\u043b \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 ({code}).",
     tlLong: "\u041e\u0442\u0432\u0435\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0441\u043b\u0438\u0448\u043a\u043e\u043c \u0434\u043b\u0438\u043d\u043d\u044b\u0439.",
     tlKeys: "\u0421\u0435\u0440\u0432\u0435\u0440 \u0441\u043c\u0435\u043d\u0438\u043b \u043a\u043b\u044e\u0447\u0438.",
     tlHttp: "HTTP {status} \u043e\u0442 {host}",
@@ -384075,6 +384083,7 @@ const MESSAGES = {
     tlStopped: "\u0421\u0435\u0440\u0432\u0435\u0440 \u043f\u0435\u0440\u0435\u0441\u0442\u0430\u0432 \u0432\u0456\u0434\u043f\u043e\u0432\u0456\u0434\u0430\u0442\u0438.",
     tlRefusedCode: "\u0421\u0435\u0440\u0432\u0435\u0440 \u0432\u0456\u0434\u0445\u0438\u043b\u0438\u0432 \u0437'\u0454\u0434\u043d\u0430\u043d\u043d\u044f ({code}).",
     tlRefused: "\u0421\u0435\u0440\u0432\u0435\u0440 \u0432\u0456\u0434\u0445\u0438\u043b\u0438\u0432 \u0437'\u0454\u0434\u043d\u0430\u043d\u043d\u044f.",
+    proxyRefused: "\u041f\u0440\u043e\u043a\u0441\u0456 \u0432\u0456\u0434\u0445\u0438\u043b\u0438\u0432 \u0437'\u0454\u0434\u043d\u0430\u043d\u043d\u044f ({code}).",
     tlLong: "\u0412\u0456\u0434\u043f\u043e\u0432\u0456\u0434\u044c \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0437\u0430\u043d\u0430\u0434\u0442\u043e \u0434\u043e\u0432\u0433\u0430.",
     tlKeys: "\u0421\u0435\u0440\u0432\u0435\u0440 \u0437\u043c\u0456\u043d\u0438\u0432 \u043a\u043b\u044e\u0447\u0456.",
     tlHttp: "HTTP {status} \u0432\u0456\u0434 {host}",
@@ -384172,6 +384181,7 @@ const MESSAGES = {
     tlStopped: "\u670d\u52a1\u5668\u505c\u6b62\u4e86\u54cd\u5e94\u3002",
     tlRefusedCode: "\u670d\u52a1\u5668\u62d2\u7edd\u4e86\u8fde\u63a5\uff08{code}\uff09\u3002",
     tlRefused: "\u670d\u52a1\u5668\u62d2\u7edd\u4e86\u8fde\u63a5\u3002",
+    proxyRefused: "\u4ee3\u7406\u62d2\u7edd\u4e86\u8fde\u63a5\uff08{code}\uff09\u3002",
     tlLong: "\u670d\u52a1\u5668\u7684\u54cd\u5e94\u8fc7\u957f\u3002",
     tlKeys: "\u670d\u52a1\u5668\u66f4\u6362\u4e86\u5bc6\u94a5\u3002",
     tlHttp: "\u6765\u81ea {host} \u7684 HTTP {status}",
@@ -384497,6 +384507,99 @@ const TF_FILES = {
 };
 
 
+// Zam's raw sockets go around the proxy the person has set, so this asks Zam
+// how it would reach a site and goes the same way: straight there, or through
+// an HTTP (CONNECT) or SOCKS proxy. A way it cannot follow is never replaced by
+// a direct one, which would show the site an address the person meant to hide.
+const PX_KINDS = { DIRECT: "direct", PROXY: "http", HTTP: "http", SOCKS: "socks4", SOCKS4: "socks4", SOCKS5: "socks5" };
+const PX_WAIT = 20000;
+
+// "PROXY a:80; DIRECT" -> the ways in order, up to the first unknown one.
+function pxRoutes(list) {
+  const out = [];
+  for (const part of String(list ?? "").split(";").map((s) => s.trim()).filter(Boolean)) {
+    const [word, at = ""] = part.split(/\s+/), kind = Object.hasOwn(PX_KINDS, word.toUpperCase()) ? PX_KINDS[word.toUpperCase()] : null;
+    if (kind === "direct") { out.push({ kind }); continue; }
+    const m = /^(\[[0-9a-f:.]+\]|[^:]+):(\d+)$/i.exec(at);
+    if (!kind || !m) break;
+    out.push({ kind, host: m[1].replace(/^\[|\]$/g, ""), port: Number(m[2]) });
+  }
+  return out;
+}
+
+// Speaks to the proxy, then hands on a socket that looks like a direct one.
+async function pxTunnel(socket, kind, host, port) {
+  let held = new Uint8Array(0), sink = null, ended = false, reason = null, onEnd = null, wake = null, late = false;
+  const join = (a, b) => { const x = new Uint8Array(a.length + b.length); x.set(a); x.set(b, a.length); return x; };
+  const stir = () => { const w = wake; wake = null; w?.(); };
+  socket.onData((d) => { if (sink) sink(d); else { held = join(held, d); stir(); } });
+  socket.onClose((e) => { ended = true; reason = e; onEnd?.(e); stir(); });
+  const timer = setTimeout(() => { late = true; stir(); }, PX_WAIT);
+  const more = async (enough) => {
+    while (!enough()) {
+      if (late) throw new Error(tetoText("tlStopped"));
+      if (ended) throw new Error(reason || tetoText("tlClosed"));
+      await new Promise((res) => { wake = res; });
+    }
+  };
+  const take = async (n) => { await more(() => held.length >= n); const x = held.slice(0, n); held = held.slice(n); return x; };
+  // `final`: asking again would get the same answer.
+  const refused = (code) => Object.assign(new Error(tetoText("proxyRefused", { code })), { final: true });
+  const name = new TextEncoder().encode(host), to = [port >> 8, port & 255];
+  try {
+    if (kind === "http") {
+      await socket.write(new TextEncoder().encode(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n\r\n`));
+      let end = -1;
+      await more(() => {
+        end = new TextDecoder("latin1").decode(held).indexOf("\r\n\r\n");
+        if (end < 0 && held.length > 65536) throw new Error(tetoText("tlLong"));
+        return end >= 0;
+      });
+      const status = /^HTTP\/1\.\d (\d{3})/.exec(new TextDecoder("latin1").decode(await take(end + 4)))?.[1];
+      if (status?.[0] !== "2") throw refused(status ?? "?");
+    } else if (kind === "socks5") {
+      await socket.write(new Uint8Array([5, 1, 0])); // no password
+      const [v, how] = await take(2);
+      if (v !== 5 || how !== 0) throw refused(how);
+      // The name goes along unresolved: the proxy looks it up.
+      await socket.write(new Uint8Array([5, 1, 0, 3, name.length, ...name, ...to]));
+      const [, code, , type] = await take(4);
+      if (code !== 0) throw refused(code);
+      await take((type === 1 ? 4 : type === 4 ? 16 : (await take(1))[0]) + 2);
+    } else {
+      // SOCKS 4a: the address 0.0.0.1 says that a name follows.
+      await socket.write(new Uint8Array([4, 1, ...to, 0, 0, 0, 1, 0, ...name, 0]));
+      const code = (await take(8))[1];
+      if (code !== 90) throw refused(code);
+    }
+  } catch (e) {
+    socket.close();
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  return {
+    write: (x) => socket.write(x),
+    close: () => socket.close(),
+    onData(cb) { sink = cb; if (held.length) { const x = held; held = new Uint8Array(0); cb(x); } },
+    onClose(cb) { onEnd = cb; if (ended) cb(reason); },
+  };
+}
+
+// connect(host, port) over the first of `routes` that can be reached.
+function pxConnect(tcp, routes) {
+  return async (host, port) => {
+    let failed = null;
+    for (const r of routes) {
+      let socket;
+      try { socket = await (r.kind === "direct" ? tcp(host, port) : tcp(r.host, r.port)); } catch (e) { failed = e; continue; }
+      return r.kind === "direct" ? socket : pxTunnel(socket, r.kind, host, port);
+    }
+    throw failed ?? new Error(tetoText("tlClosed"));
+  };
+}
+
+
 // A small TLS 1.3 client over one of Zam's raw sockets, enough to read public
 // files from a server that sends no CORS headers. It does NOT check the
 // server's certificate: whoever uses it must check what arrives (fetch.js
@@ -384703,6 +384806,7 @@ async function tlRange(line, host, path, from, to, seen) {
 
 
 
+
 const TF_HOST = "kasaneteto.jp";
 const TF_PATH = "/assets/download/utau/";
 const TF_PIECE = 4 << 20;
@@ -384714,7 +384818,7 @@ class TfCancelled extends Error {}
 
 // The official file over the network. Pieces are fetched a little ahead by
 // three connections, checked, and forgotten once read past.
-function tfRemote(api, info, state) {
+function tfRemote(connect, info, state) {
   const pieces = new Map(), waiting = [];
   let lines = 0;
   const line = async () => {
@@ -384724,7 +384828,7 @@ function tfRemote(api, info, state) {
         const { k, res, rej } = waiting.shift();
         for (let turn = 1; ; turn++) {
           try {
-            l ??= state.hold(await tlConnect((h, p) => api.network.connectTcp(h, p), TF_HOST));
+            l ??= state.hold(await tlConnect(connect, TF_HOST));
             const from = k * TF_PIECE, to = Math.min(info.size, from + TF_PIECE);
             const x = await tlRange(l, TF_HOST, TF_PATH + info.file, from, to, state.got);
             const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", x));
@@ -384734,7 +384838,7 @@ function tfRemote(api, info, state) {
           } catch (e) {
             l?.close();
             l = null;
-            if (state.over || turn >= 4) { rej(e); break; }
+            if (state.over || e.final || turn >= 4) { rej(e); break; }
             await new Promise((r) => setTimeout(r, 600 * turn * turn));
           }
         }
@@ -384955,16 +385059,21 @@ async function tfBuild(source, state) {
 
 // --- Asking and showing -----------------------------------------------------
 
-// Can this device read the site by itself? Zam's sockets go around a proxy the
-// person has set, so with one the browser does the download.
+// connect(host, port) if this device can read the site by itself, else null.
+// Zam's sockets go around a proxy the person has set: on the desktop proxy.js
+// goes through it, on a phone the browser does the download.
 async function tfReach(api) {
+  const tcp = (h, p) => api.network.connectTcp(h, p);
   try {
-    if (!api.network.available()) return false;
+    if (!api.network.available()) return null;
     const desk = window.desktop?.proxy, phone = window.Capacitor?.Plugins?.Proxy;
-    if (desk?.route) return (await desk.route(`https://${TF_HOST}/`)).trim().toUpperCase() === "DIRECT";
-    if (phone?.info && window.Capacitor.isNativePlatform?.()) return ["system", "direct"].includes((await phone.info()).mode);
-    return true;
-  } catch { return false; }
+    if (desk?.route) {
+      const routes = pxRoutes(await desk.route(`https://${TF_HOST}/`));
+      return routes.length ? pxConnect(tcp, routes) : null;
+    }
+    if (phone?.info && window.Capacitor.isNativePlatform?.()) return ["system", "direct"].includes((await phone.info()).mode) ? tcp : null;
+    return tcp;
+  } catch { return null; }
 }
 
 function tfCard(title) {
@@ -385039,9 +385148,10 @@ async function tfAsk(api, which, check) {
   });
   try {
     let why = tetoText("whyAuto");
-    if (await tfReach(api)) {
+    const connect = await tfReach(api);
+    if (connect) {
       try {
-        return await tfKeep(which, await Promise.race([cancelled, run((s) => tfRemote(api, info, s), true)]));
+        return await tfKeep(which, await Promise.race([cancelled, run((s) => tfRemote(connect, info, s), true)]));
       } catch (e) {
         if (e instanceof TfCancelled) throw e;
         console.warn("[teto-tts] voicebank download:", e);

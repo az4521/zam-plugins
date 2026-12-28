@@ -3,6 +3,7 @@
 // keeps the result. Where the plugin cannot reach the site itself (a browser
 // may not read another site's files) the person downloads the zip and picks it.
 import { TF_FILES } from "./official.js";
+import { pxConnect, pxRoutes } from "./proxy.js";
 import { tlConnect, tlRange } from "./tls.js";
 import { tetoText } from "./strings.js";
 const TF_HOST = "kasaneteto.jp";
@@ -16,7 +17,7 @@ class TfCancelled extends Error {}
 
 // The official file over the network. Pieces are fetched a little ahead by
 // three connections, checked, and forgotten once read past.
-function tfRemote(api, info, state) {
+function tfRemote(connect, info, state) {
   const pieces = new Map(), waiting = [];
   let lines = 0;
   const line = async () => {
@@ -26,7 +27,7 @@ function tfRemote(api, info, state) {
         const { k, res, rej } = waiting.shift();
         for (let turn = 1; ; turn++) {
           try {
-            l ??= state.hold(await tlConnect((h, p) => api.network.connectTcp(h, p), TF_HOST));
+            l ??= state.hold(await tlConnect(connect, TF_HOST));
             const from = k * TF_PIECE, to = Math.min(info.size, from + TF_PIECE);
             const x = await tlRange(l, TF_HOST, TF_PATH + info.file, from, to, state.got);
             const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", x));
@@ -36,7 +37,7 @@ function tfRemote(api, info, state) {
           } catch (e) {
             l?.close();
             l = null;
-            if (state.over || turn >= 4) { rej(e); break; }
+            if (state.over || e.final || turn >= 4) { rej(e); break; }
             await new Promise((r) => setTimeout(r, 600 * turn * turn));
           }
         }
@@ -257,16 +258,21 @@ async function tfBuild(source, state) {
 
 // --- Asking and showing -----------------------------------------------------
 
-// Can this device read the site by itself? Zam's sockets go around a proxy the
-// person has set, so with one the browser does the download.
+// connect(host, port) if this device can read the site by itself, else null.
+// Zam's sockets go around a proxy the person has set: on the desktop proxy.js
+// goes through it, on a phone the browser does the download.
 async function tfReach(api) {
+  const tcp = (h, p) => api.network.connectTcp(h, p);
   try {
-    if (!api.network.available()) return false;
+    if (!api.network.available()) return null;
     const desk = window.desktop?.proxy, phone = window.Capacitor?.Plugins?.Proxy;
-    if (desk?.route) return (await desk.route(`https://${TF_HOST}/`)).trim().toUpperCase() === "DIRECT";
-    if (phone?.info && window.Capacitor.isNativePlatform?.()) return ["system", "direct"].includes((await phone.info()).mode);
-    return true;
-  } catch { return false; }
+    if (desk?.route) {
+      const routes = pxRoutes(await desk.route(`https://${TF_HOST}/`));
+      return routes.length ? pxConnect(tcp, routes) : null;
+    }
+    if (phone?.info && window.Capacitor.isNativePlatform?.()) return ["system", "direct"].includes((await phone.info()).mode) ? tcp : null;
+    return tcp;
+  } catch { return null; }
 }
 
 function tfCard(title) {
@@ -341,9 +347,10 @@ async function tfAsk(api, which, check) {
   });
   try {
     let why = tetoText("whyAuto");
-    if (await tfReach(api)) {
+    const connect = await tfReach(api);
+    if (connect) {
       try {
-        return await tfKeep(which, await Promise.race([cancelled, run((s) => tfRemote(api, info, s), true)]));
+        return await tfKeep(which, await Promise.race([cancelled, run((s) => tfRemote(connect, info, s), true)]));
       } catch (e) {
         if (e instanceof TfCancelled) throw e;
         console.warn("[teto-tts] voicebank download:", e);

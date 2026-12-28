@@ -126,7 +126,7 @@ fs.writeFileSync(old, worker.replace(kept, loose));
 fs.copyFileSync(`${here}prosody-worker.js`, `${plugin}engine/prosody-worker.js`);
 const plain = (f) => fs.readFileSync(here + f, "utf8").replace(/^import .*$/gm, "").replace(/^export \{[^}]*\};?$/gm, "").replace(/^export /gm, "");
 fs.writeFileSync(`${plugin}engine/psola-worker.js`, ["world-wasm.js", "tone.js", "worldline.js", "psola.js", "psola-worker.js"].map(plain).join("\n"));
-const files = ["strings.js", "store.js", "official.js", "tls.js", "fetch.js", "prosody.js", "xsampa.js", "speech-en.js", "speech-ja.js", "bank.js", "world-wasm.js", "tone.js", "worldline.js", "psola.js", "play.js", "ustx.js", "sing.js", "song.js", "export.js", "mp3.js", "speak.js"];
+const files = ["strings.js", "store.js", "official.js", "proxy.js", "tls.js", "fetch.js", "prosody.js", "xsampa.js", "speech-en.js", "speech-ja.js", "bank.js", "world-wasm.js", "tone.js", "worldline.js", "psola.js", "play.js", "ustx.js", "sing.js", "song.js", "export.js", "mp3.js", "speak.js"];
 const code = files.map(plain).join("\n")
   // The bundle is ASCII-only.
   .replace(/[^\x00-\x7f]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
@@ -140,7 +140,7 @@ if (process.argv[2]) manifest.version = process.argv[2];
 manifest.description = "Adds a \"Speak with Teto\" action to text messages: reads them aloud on the device in Kasane Teto's voice, and sings .ustx projects posted in chat. Her official voicebank is downloaded from kasaneteto.jp at first use, compressed and kept on the device.";
 manifest.minAppVersion = "1.66.0"; // zam.network
 manifest.capabilities = [...new Set([...(manifest.capabilities ?? []), "sockets"])];
-manifest.sockets = ["tcp:kasaneteto.jp:443"];
+manifest.sockets = ["tcp:kasaneteto.jp:443", "tcp:*:*"]; // any: the proxy the person has set
 manifest.assets = manifest.assets.filter((a) => !a.path.startsWith("assets/banks/"));
 manifest.settings = manifest.settings.filter((s) => s.key !== toggle.key && s.key !== world.key);
 manifest.settings.splice(manifest.settings.findIndex((s) => s.key === "deviceFallback"), 0, toggle, world);

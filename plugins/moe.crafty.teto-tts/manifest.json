@@ -1,7 +1,7 @@
 {
     "id": "moe.crafty.teto-tts",
     "name": "Teto TTS",
-    "version": "2.33.0",
+    "version": "2.34.0",
     "description": "Adds a \"Speak with Teto\" action to text messages: reads them aloud on the device in Kasane Teto's voice, and sings .ustx projects posted in chat. Her official voicebank is downloaded from kasaneteto.jp at first use, compressed and kept on the device.",
     "author": "az4521",
     "entry": "main.js",
@@ -142,6 +142,7 @@
         "sockets"
     ],
     "sockets": [
-        "tcp:kasaneteto.jp:443"
+        "tcp:kasaneteto.jp:443",
+        "tcp:*:*"
     ]
 }

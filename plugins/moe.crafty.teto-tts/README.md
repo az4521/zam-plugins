@@ -12,6 +12,8 @@ projects posted in chat. Everything is synthesized on your device.
 This plugin contains no recordings of Kasane Teto. Her voicebanks are
 downloaded from her official site, [kasaneteto.jp](https://kasaneteto.jp), the
 first time you use them, and kept on your device until you uninstall the plugin.
+On the desktop the download goes through your proxy, if you have set one. That is
+why the plugin asks to connect to any address: a proxy can be anywhere.
 In a browser, the plugin asks you to download the file there and pick it. Her
 site has the terms of use for her voice.
 
