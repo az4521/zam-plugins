@@ -2353,17 +2353,32 @@ function footerPanelOf(box) {
 function decorationScale(value) {
   return value?.scalePct ? value.scalePct / 100 : AVATAR_DECOR_SCALE;
 }
+/**
+ * How much a transform on `el` or an ancestor currently scales it. Offset
+ * sizes ignore transforms but are rounded, so under 1px apart is no scale.
+ */
+function transformScale(rectSize, offsetSize) {
+  if (!offsetSize || !rectSize || Math.abs(rectSize - offsetSize) < 1) return 1;
+  return rectSize / offsetSize;
+}
 function measureAvatarOverlay(box, anchor, scale = AVATAR_DECOR_SCALE) {
   const boxRect = box.getBoundingClientRect();
   const anchorRect = anchor.getBoundingClientRect();
   const anchorStyle = window.getComputedStyle(anchor);
   const borderLeft = Number.parseFloat(anchorStyle.borderLeftWidth) || 0;
   const borderTop = Number.parseFloat(anchorStyle.borderTopWidth) || 0;
-  const x = boxRect.left - anchorRect.left - borderLeft;
-  const y = boxRect.top - anchorRect.top - borderTop;
-  const width = boxRect.width * scale;
-  const height = boxRect.height * scale;
-  return { left: `${x - (width - boxRect.width) / 2}px`, top: `${y - (height - boxRect.height) / 2}px`, width: `${width}px`, height: `${height}px` };
+  // Zam scales call tiles while they move to a new place in the grid. The
+  // rects are scaled then but the overlay's left/top/width/height aren't, and
+  // the end of a transform triggers no re-measure: undo the scale here.
+  const scaleX = transformScale(anchorRect.width, anchor.offsetWidth);
+  const scaleY = transformScale(anchorRect.height, anchor.offsetHeight);
+  const boxWidth = boxRect.width / scaleX;
+  const boxHeight = boxRect.height / scaleY;
+  const x = (boxRect.left - anchorRect.left) / scaleX - borderLeft;
+  const y = (boxRect.top - anchorRect.top) / scaleY - borderTop;
+  const width = boxWidth * scale;
+  const height = boxHeight * scale;
+  return { left: `${x - (width - boxWidth) / 2}px`, top: `${y - (height - boxHeight) / 2}px`, width: `${width}px`, height: `${height}px` };
 }
 function applyAvatarOverlay(overlay, pos) {
   // Unchanged values are skipped so a repaint doesn't dirty the style.
@@ -2372,19 +2387,7 @@ function applyAvatarOverlay(overlay, pos) {
   }
 }
 function placeAvatarOverlay(overlay, box, anchor, scale = AVATAR_DECOR_SCALE) {
-  const boxRect = box.getBoundingClientRect();
-  const anchorRect = anchor.getBoundingClientRect();
-  const anchorStyle = window.getComputedStyle(anchor);
-  const borderLeft = Number.parseFloat(anchorStyle.borderLeftWidth) || 0;
-  const borderTop = Number.parseFloat(anchorStyle.borderTopWidth) || 0;
-  const x = boxRect.left - anchorRect.left - borderLeft;
-  const y = boxRect.top - anchorRect.top - borderTop;
-  const width = boxRect.width * scale;
-  const height = boxRect.height * scale;
-  overlay.style.left = `${x - (width - boxRect.width) / 2}px`;
-  overlay.style.top = `${y - (height - boxRect.height) / 2}px`;
-  overlay.style.width = `${width}px`;
-  overlay.style.height = `${height}px`;
+  applyAvatarOverlay(overlay, measureAvatarOverlay(box, anchor, scale));
 }
 function installOverlays(zam, store) {
   let disposed = false;
