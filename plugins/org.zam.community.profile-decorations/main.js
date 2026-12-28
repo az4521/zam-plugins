@@ -991,6 +991,16 @@ function ownStorageKey(zam) {
 var DecorationStore = class {
   constructor(zam) {
     this.zam = zam;
+    // Zam 1.70.7+ shares its on-disk profile cache. Older versions: the
+    // plugin fetches profiles itself (see fetchUser).
+    this.sharedProfiles = typeof zam.matrix.getCachedProfile === "function" && typeof zam.matrix.onProfileChange === "function";
+    // Disposed by Zam when the plugin unloads.
+    if (this.sharedProfiles)
+      zam.matrix.onProfileChange((userId) => {
+        const previous = this.others.get(userId)?.decorations ?? {};
+        const next = this.adoptShared(userId) ?? previous;
+        if (JSON.stringify(previous) !== JSON.stringify(next)) this.emit();
+      });
   }
   own = {};
   others = /* @__PURE__ */ new Map();
@@ -1145,6 +1155,23 @@ var DecorationStore = class {
   republishOwn() {
     void this.publishOwn();
   }
+  /**
+   * Take a user's decorations from Zam's shared profile cache, or null when
+   * it has no profile for them yet. Asking also makes Zam load or refresh the
+   * profile in the background; onProfileChange reports what that brings.
+   */
+  adoptShared(userId) {
+    let profile = null;
+    try {
+      profile = this.zam.matrix.getCachedProfile(userId);
+    } catch {
+      return null;
+    }
+    if (!profile) return null;
+    const decorations = parseProfileField(profile[PROFILE_FIELD_KEY]);
+    this.others.set(userId, { at: Date.now(), decorations });
+    return decorations;
+  }
   /** Synchronously cached decorations for a user (own data needs no fetch). */
   getCached(userId) {
     const self = selfUserId(this.zam);
@@ -1152,6 +1179,10 @@ var DecorationStore = class {
       return Object.keys(this.own).length > 0 ? this.getOwn() : null;
     }
     const hit = this.others.get(userId);
+    if (this.sharedProfiles) {
+      const known = hit && Date.now() - hit.at < OTHERS_TTL_MS ? hit.decorations : this.adoptShared(userId) ?? hit?.decorations;
+      return known ? { ...known } : null;
+    }
     // Stale strangers still answer at once; a background refresh follows.
     if (hit && Date.now() - hit.at >= OTHERS_TTL_MS && !this.inflight.has(userId)) {
       void this.fetchUser(userId);
@@ -1170,6 +1201,13 @@ var DecorationStore = class {
     if (!userId || self && userId === self) {
       return Promise.resolve(
         Object.keys(this.own).length > 0 ? this.getOwn() : null
+      );
+    }
+    if (this.sharedProfiles) {
+      // Zam does the fetching; a later arrival reaches us by onProfileChange.
+      const known = this.getCached(userId);
+      return Promise.resolve(
+        known && Object.keys(known).length > 0 ? known : null
       );
     }
     const hit = this.others.get(userId);
