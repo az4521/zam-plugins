@@ -1,6 +1,6 @@
 # Documents preview
 
-Documents preview is a Zam plugin that shows PDF, Office, LibreOffice, text and code files right in the chat, with a mini preview inside each message, a full viewer with zoom and page navigation, and a code editor that sends your edited version back. Everything runs in your client: no conversion server and no third-party services.
+Documents preview is a Zam plugin that shows PDF, Office, LibreOffice, text and code files right in the chat, with a mini preview inside each message, a full viewer with zoom and page navigation, and a code editor that sends your edited version back. Previews run in your client: no conversion server and no third-party services.
 
 Tap a card, or pick Preview in the message's menu, for the full-screen viewer.
 
@@ -23,3 +23,37 @@ Cards load by themselves up to 8 MB (1 MB for text). The viewer opens files of
 up to 30 MB. Files that unpack to much more than their size are not previewed.
 
 The interface follows the language picked in Zam, and falls back to English.
+
+## Editing documents
+
+A pencil button, **Open editor**, opens the file in
+[ranuts/document](https://github.com/ranuts/document) (the ONLYOFFICE editors
+running in your browser). Before anything is loaded, a notice says which server
+the editor comes from and that it is experimental.
+
+| Kind | Editor | Saved as |
+| --- | --- | --- |
+| Documents | `.docx` `.doc` `.odt` `.rtf` | same; `.doc` as `.docx` |
+| Spreadsheets | `.xlsx` `.xls` `.ods` | same; `.xls` as `.xlsx` |
+| Presentations | `.pptx` `.ppt` `.odp` | same; `.ppt` as `.pptx` |
+| PDF | `.pdf` | `.pdf` |
+
+Text, code and `.csv` files keep the plugin's own editor. "Save and send", then
+"Send to chat", posts the edited copy as a new file.
+
+Presentations open in the editor read only, because the quick preview misses
+most of a slide. "Quick view" still shows that preview.
+
+Known limits: the converter in the browser fails with some OpenDocument and old
+Office files; in a spreadsheet, press Enter before sending or the cell being
+typed is left out.
+
+The editor's server only serves static files: the document is handed to the page
+and is not uploaded. You do have to trust that page, because it can read the
+documents you open in it.
+
+The default address is `https://documentpreview.victorewik.es`. Change it in the
+plugin settings (`off` hides the editor), or set it for everyone using a Zam
+with `"docs_web_editor": { "url": "https://editor.example.org" }` in its
+`config.json`.
+[Host your own](https://github.com/az4521/zam-plugins/tree/main/src/docspreview/editor).

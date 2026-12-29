@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import { odtPage } from "./odt.js";
 import { flow, sheetsOf } from "./pages.js";
 import { t } from "./strings.js";
+import { EDITABLE, SLIDES, askToOpen, findEditor, forgetEditors, openEditor, PRIMARY } from "./editor.js";
 import { checkZip } from "./zip.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
@@ -61,6 +62,7 @@ const ICONS = {
     jump: "M20 5v5a4 4 0 0 1-4 4H5 M9 10l-4 4 4 4",
     download: "M12 4v11 M7 11l5 5 5-5 M5 20h14",
     close: "M6 6l12 12 M18 6L6 18",
+    edit: "M4 20h4L19 9l-4-4L4 16z M13 7l4 4",
 };
 function icon(name) {
     const NS = "http://www.w3.org/2000/svg";
@@ -400,7 +402,7 @@ function buildCard(zam, row, roomId, eventId, info, bubble) {
             style?.dispose();
         },
     });
-    card = make("div", "box-sizing:border-box;width:min(320px,calc(100vw - 104px));max-width:100%;margin-top:6px;border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;background:#fff;color:#222;border:1px solid rgba(0,0,0,.12)");
+    card = make("div", "box-sizing:border-box;width:24rem;max-width:100%;margin-top:6px;border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;background:#fff;color:#222;border:1px solid rgba(0,0,0,.12)");
     if (!bubble) card.style.cssText += ";flex-basis:100%;order:99;margin-left:52px;max-width:calc(100% - 52px)";
     card.setAttribute("role", "button");
     card.tabIndex = 0;
@@ -419,7 +421,7 @@ function buildCard(zam, row, roomId, eventId, info, bubble) {
     const open = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openViewer(zam, roomId, eventId);
+        openDocument(zam, roomId, eventId);
     };
     card.addEventListener("click", open);
     card.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && open(e));
@@ -622,7 +624,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     if (!/\.(txt|md|markdown)$/i.test(info.name)) for (const a of ["autocapitalize", "autocorrect", "autocomplete"]) area.setAttribute(a, "off");
     const original = area.value;
     const LABEL = narrow() ? t("send") : t("saveAndSend");
-    const save = make("button", BUTTON + ";background:var(--zam-accent-fill,#5c6db1);color:#fff;height:28px;min-width:44px;padding:0 8px;margin-right:4px;font-size:12px;white-space:nowrap", LABEL);
+    const save = make("button", PRIMARY + ";margin-right:4px", LABEL);
     save.disabled = true;
     save.style.opacity = ".5";
     let armed = false, sending = false;
@@ -639,8 +641,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     save.onclick = async () => {
         if (!armed) {
             armed = true;
-            const room = zam.matrix.getRoomSummary(roomId)?.name || t("thisChat");
-            save.textContent = t("sendTo", { room: room.slice(0, 20) });
+            save.textContent = t("sendChat");
             return;
         }
         sending = true;
@@ -653,7 +654,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
             await zam.matrix.sendMedia(roomId, new Blob([text], { type }), { name: info.name, type, msgtype: "m.file" });
             state.dirty = false;
             state.close();
-            zam.ui.notify({ title: t("preview"), body: t("versionSent", { name: info.name }) });
+            zam.ui.notify({ title: t("fileSent") });
         } catch (e) {
             sending = false;
             reset();
@@ -662,6 +663,40 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     };
     bar.prepend(save);
     return code;
+}
+
+let accepted = false; // the notice has been accepted since the app started
+
+/** The web editor, full screen. Read only, it is the viewer for presentations. */
+async function openInEditor(zam, roomId, eventId, editor, readonly) {
+    try {
+        const name = nameOf(zam.matrix.getEvent(roomId, eventId));
+        const { blob } = await getMedia(zam, roomId, eventId);
+        if (closeCurrent && closeCurrent() === false) return;
+        closeCurrent = openEditor(zam, {
+            roomId,
+            name,
+            blob,
+            editor,
+            readonly,
+            onEdit: () => openInEditor(zam, roomId, eventId, editor, false),
+            onClosed: () => (closeCurrent = null),
+        });
+    } catch (e) {
+        zam.ui.notify({ title: t("couldNotOpen", { error: String(e?.message || e) }) });
+    }
+}
+
+/** Presentations open in the editor, where the slides look right; the rest in the viewer. */
+async function openDocument(zam, roomId, eventId) {
+    const info = fileInfo(zam, roomId, eventId);
+    const editor = info && SLIDES.test(info.name) && !(info.size > MAX_BYTES) ? await findEditor(zam) : null;
+    if (!editor) return openViewer(zam, roomId, eventId);
+    const answer = accepted ? "go" : await askToOpen(zam, { name: info.name, editor, view: true });
+    if (answer === "other") return openViewer(zam, roomId, eventId);
+    if (answer !== "go") return;
+    accepted = true;
+    await openInEditor(zam, roomId, eventId, editor, true);
 }
 
 function openViewer(zam, roomId, eventId) {
@@ -799,6 +834,25 @@ function openViewer(zam, roomId, eventId) {
             const percent = button("100%", t("resetZoom"), () => setZoom(1));
             if (window.innerWidth < 430) percent.style.display = "none"; // leaves room for the file name
             button(icon("plus"), t("zoomIn"), () => setZoom(zoom + 0.25));
+            // The pencil shows up only when this account has an editor to use.
+            if (EDITABLE.test(name)) {
+                let editor = null;
+                const pencil = button(icon("edit"), t("edit"), async () => {
+                    const answer = await askToOpen(zam, { name, editor });
+                    if (answer !== "go" || !open || !tryClose()) return;
+                    accepted = true;
+                    await openInEditor(zam, roomId, eventId, editor, false);
+                });
+                pencil.style.display = "none";
+                Promise.resolve()
+                    .then(() => findEditor(zam))
+                    .then((found) => {
+                        if (!found) return;
+                        editor = found;
+                        pencil.style.display = "flex";
+                    })
+                    .catch(() => {});
+            }
             button(icon("jump"), t("goToMessage"), () => {
                 if (tryClose()) zam.navigation.openRoom(roomId, { eventId });
             });
@@ -929,11 +983,14 @@ function openViewer(zam, roomId, eventId) {
 }
 
 export function onload(zam) {
+    forgetEditors();
     zam.messages.addAction({
         id: "vista-previa",
         label: t("preview"),
         when: ({ roomId, eventId }) => !!fileInfo(zam, roomId, eventId),
-        onSelect: ({ roomId, eventId }) => openViewer(zam, roomId, eventId),
+        onSelect: ({ roomId, eventId }) => {
+            openDocument(zam, roomId, eventId);
+        },
     });
     zam.dom.observe('[data-zam-region="timeline"] [data-event-id]', { added: (row) => attachCard(zam, row) });
 }
@@ -942,4 +999,5 @@ export function onunload() {
     closeCurrent?.();
     closeCurrent = null;
     cache.clear();
+    accepted = false;
 }
