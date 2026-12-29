@@ -64,6 +64,7 @@
     "onnxruntime-node": "1.30.0",
     "onnxruntime-web": "1.30.0",
     "pdfjs-dist": "4.10.38",
+    "planck": "1.5.1",
     "playwright-core": "^1.66.0",
     "postprocessing": "6.39.6",
     "prettier": "3.9.9",

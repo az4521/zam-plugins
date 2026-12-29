@@ -4,8 +4,22 @@
     {
       "name": "pizza-preview",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["scripts/preview-server.mjs", "widgets/com.zam.pizza-panic", "55917"],
+      "runtimeArgs": [
+        "scripts/preview-server.mjs",
+        "widgets/com.zam.pizza-panic",
+        "55917"
+      ],
       "port": 55917
+    },
+    {
+      "name": "avians-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/preview-server.mjs",
+        "widgets/com.zam.apoplectic-avians",
+        "55918"
+      ],
+      "port": 55918
     }
   ]
 }

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Apoplectic Avians - local preview</title>
+        <style>
+            :root {
+                --bg: #1c2230;
+                --ink: #e8e4da;
+                --muted: #9aa392;
+                --line: #333d4d;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                font-family: "Segoe UI", system-ui, sans-serif;
+                background: var(--bg);
+                color: var(--ink);
+                display: flex;
+                flex-direction: column;
+                height: 100vh;
+            }
+            header {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 8px 12px;
+                flex-wrap: wrap;
+                border-bottom: 1px solid var(--line);
+                font-size: 12px;
+            }
+            header h1 {
+                font-size: 15px;
+                margin: 0 8px 0 0;
+            }
+            header button,
+            header select {
+                font: inherit;
+                font-size: 12px;
+                padding: 5px 10px;
+                border-radius: 6px;
+                border: 1px solid var(--line);
+                background: #232c3c;
+                color: var(--ink);
+            }
+            .stage {
+                flex: 1;
+                min-height: 0;
+                padding: 8px;
+                display: flex;
+                justify-content: center;
+            }
+            .frame {
+                width: min(1000px, 100%);
+                height: 100%;
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                background: #fff;
+            }
+            .narrow {
+                width: 375px;
+                max-width: 100%;
+            }
+            body.bare header,
+            body.bare details {
+                display: none;
+            }
+            body.bare .stage {
+                padding: 0;
+            }
+            body.bare .frame {
+                border: 0;
+                border-radius: 0;
+                width: 100%;
+            }
+            #log {
+                margin: 0;
+                height: 110px;
+                overflow: auto;
+                border-top: 1px solid var(--line);
+                padding: 6px 12px;
+                font-size: 11px;
+                color: var(--muted);
+                background: #141a26;
+                white-space: pre-wrap;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <h1>Apoplectic Avians preview</h1>
+            <label>Theme
+                <select id="theme">
+                    <option value="light">light</option>
+                    <option value="dark">dark</option>
+                </select>
+            </label>
+            <label>Size
+                <select id="size">
+                    <option value="wide">wide</option>
+                    <option value="narrow">375 px</option>
+                </select>
+            </label>
+            <button id="reload" type="button">Reload widget</button>
+            <span style="color: var(--muted)">Fake Zam host: room events stay in this page. Three rivals are seeded.</span>
+        </header>
+        <div class="stage">
+            <div class="frame" id="wrap">
+                <iframe id="w" class="frame" title="Apoplectic Avians" style="width: 100%; height: 100%; border: 0"></iframe>
+            </div>
+        </div>
+        <details id="logbox"><summary style="font-size:12px;color:var(--muted);padding:4px 12px">Host log</summary><pre id="log"></pre></details>
+        <script>
+            const BARE = location.search.includes("bare");
+            const FAIL_SEND = location.search.includes("failsend");
+            if (BARE) document.body.classList.add("bare");
+            const WID = "com.zam.apoplectic-avians";
+            const USER = "@player:localhost";
+            const EV = "moe.crafty.apoplecticavians";
+            const CAPS = [
+                "org.matrix.msc2762.send.event:m.room.message#m.image",
+                "org.matrix.msc4039.upload_file",
+                "org.matrix.msc2762.send.event:" + EV,
+                "org.matrix.msc2762.receive.event:" + EV,
+                "org.matrix.msc2762.send.event:m.room.message#m.text",
+            ];
+            const log = (s) => {
+                const l = document.getElementById("log");
+                l.textContent += s + "\n";
+                l.scrollTop = l.scrollHeight;
+            };
+            // Seeded rivals: valid room events (integers only), so the ranking has people in it.
+            const events = [];
+            const N = 15;
+            function rival(sender, seed, ts) {
+                const best = [];
+                const stars = [];
+                for (let i = 0; i < N; i++) {
+                    const cleared = i < seed.cleared;
+                    best.push(cleared ? Math.round(seed.base * (0.6 + ((i * 37 + seed.base) % 40) / 100)) : 0);
+                    stars.push(cleared ? 1 + ((i + seed.base) % 3) : 0);
+                }
+                return { type: EV, sender, origin_server_ts: ts, event_id: "$seed" + sender + ts, content: { v: 1, best, stars, total: best.reduce((a, b) => a + b, 0) } };
+            }
+            events.push(rival("@ada:localhost", { cleared: 9, base: 3100 }, 1000));
+            events.push(rival("@grace:localhost", { cleared: 5, base: 2600 }, 1001));
+            events.push(rival("@linus:localhost", { cleared: 13, base: 1800 }, 1002));
+
+            const frame = document.getElementById("w");
+            let widgetId = WID;
+            let themeName = "light";
+            let counter = 0;
+            function url() {
+                const p = new URLSearchParams({
+                    widgetId,
+                    parentUrl: location.origin + "/preview.html",
+                    roomId: "!preview:localhost",
+                    userId: USER,
+                    theme: themeName,
+                    lang: "en",
+                });
+                return "./widget.html?" + p.toString() + (new URLSearchParams(location.search).get("launch") ? "&launch=" + encodeURIComponent(new URLSearchParams(location.search).get("launch")) : "") + (location.hash.includes("debug") ? "#debug" : "");
+            }
+            function toWidget(action, data) {
+                counter += 1;
+                frame.contentWindow.postMessage({ api: "toWidget", widgetId, requestId: "h" + counter, action, data }, "*");
+            }
+            function sendEventToWidget(ev) {
+                toWidget("send_event", ev);
+            }
+            function boot() {
+                                frame.src = url();
+                log("loaded widget, theme " + themeName);
+            }
+            window.addEventListener("message", (e) => {
+                if (e.source !== frame.contentWindow) return;
+                const m = e.data;
+                if (!m || m.widgetId !== widgetId) return;
+                if (m.api === "fromWidget") {
+                    log("widget -> host: " + m.action);
+                    const reply = (response) => frame.contentWindow.postMessage({ api: "fromWidget", widgetId, requestId: m.requestId, action: m.action, response: response || {} }, "*");
+                    if (m.action === "content_loaded") {
+                        reply({});
+                        // capabilities approved by the host: the widget starts after notify_capabilities
+                        toWidget("notify_capabilities", { approved: CAPS });
+                        setTimeout(() => toWidget("theme_change", { name: themeName }), 50);
+                    } else if (m.action === "send_event") {
+                        const d = m.data || {};
+                        if (FAIL_SEND) {
+                            log("send refused (failsend mode)");
+                            reply({ error: { message: "send refused by host" } });
+                        } else if (d.type === EV) {
+                            const ts = 2000 + events.length;
+                            const ev = { type: EV, sender: USER, origin_server_ts: ts, event_id: "$me" + ts, content: d.content };
+                            events.push(ev);
+                            sendEventToWidget(ev);
+                            reply({ room_id: "!preview:localhost", event_id: ev.event_id });
+                        } else if (d.type === "m.room.message") {
+                            const ts = 2000 + events.length;
+                            const ev = { type: "m.room.message", sender: USER, origin_server_ts: ts, event_id: "$msg" + ts, content: d.content };
+                            events.push(ev);
+                            log("room message: " + (d.content && d.content.body));
+                            reply({ room_id: "!preview:localhost", event_id: ev.event_id });
+                        } else reply({ error: { message: "not in this preview" } });
+                    } else if (m.action === "org.matrix.msc4039.upload_file") {
+                        // kept in this page; ?failupload refuses it, to see the text fallback
+                        if (location.search.includes("failupload")) reply({ error: { message: "upload refused by host" } });
+                        else {
+                            (window.__uploads ||= []).push(m.data.file);
+                            log("upload: " + m.data.file.name + " " + m.data.file.type + " " + m.data.file.size + " bytes");
+                            reply({ content_uri: "mxc://preview/" + window.__uploads.length });
+                        }
+                    } else if (m.action === "read_events" || m.action === "org.matrix.msc2876.read_events") {
+                        const type = (m.data && m.data.type) || "";
+                        reply({ events: events.filter((e) => e.type === type).slice(-200) });
+                    } else {
+                        reply({});
+                    }
+                } else if (m.api === "toWidget") {
+                    // the widget's own replies are not used here
+                }
+            });
+            const wrap = document.getElementById("wrap");
+            document.getElementById("theme").addEventListener("change", (e) => {
+                themeName = e.target.value;
+                toWidget("theme_change", { name: themeName });
+            });
+            document.getElementById("size").addEventListener("change", (e) => {
+                wrap.classList.toggle("narrow", e.target.value === "narrow");
+            });
+            document.getElementById("reload").addEventListener("click", boot);
+            boot();
+        </script>
+    </body>
+</html>

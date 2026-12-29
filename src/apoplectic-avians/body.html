@@ -1,0 +1,89 @@
+    <body>
+        <div class="app" id="app">
+            <header class="top">
+                <div class="brand">
+                    <svg class="logo" viewBox="-112 -112 236 224" aria-hidden="true"><defs><clipPath id="logo-clip"><circle r="100"/></clipPath></defs><g stroke-linecap="round" stroke-linejoin="round"><circle r="100" fill="#8a5a3c"/><g clip-path="url(#logo-clip)"><ellipse cx="32" cy="36" rx="90" ry="82" fill="#e5622c"/><ellipse cx="50" cy="85" rx="70" ry="40" fill="#f3a04a"/></g><circle r="100" fill="none" stroke="#2b1a10" stroke-width="12"/><ellipse cx="-32" cy="5" rx="60" ry="30" transform="rotate(-20 -32 5)" fill="#5b3a26" stroke="#2b1a10" stroke-width="9.6"/><circle cx="24" cy="-30" r="27" fill="#fffdf5" stroke="#2b1a10" stroke-width="8.4"/><circle cx="33" cy="-27" r="14" fill="#2b1a10"/><path d="M-10 -70L60 -36" stroke="#2b1a10" stroke-width="17"/><path d="M74 -16L116 2L74 20Z" fill="#f2b233" stroke="#2b1a10" stroke-width="9.6"/></g></svg>
+                    <h1>Apoplectic Avians</h1>
+                </div>
+                <nav class="tabs" role="tablist" aria-label="Sections">
+                    <button type="button" role="tab" id="tab-play" class="tab" aria-selected="true" aria-controls="panel-play" data-tab="play">Play</button>
+                    <button type="button" role="tab" id="tab-room" class="tab" aria-selected="false" aria-controls="panel-room" data-tab="room" tabindex="-1">In this room</button>
+                </nav>
+                <button type="button" class="icon-btn" data-sfx-toggle></button>
+            </header>
+
+            <main class="main">
+                <section id="panel-play" class="panel" role="tabpanel" aria-labelledby="tab-play">
+                    <div id="screen-levels" class="screen levels">
+                        <div class="levels-head">
+                            <p class="lede">The cats stole the eggs. Fling the furious birds at their forts.</p>
+                            <button type="button" class="btn" id="btn-invite" disabled>Invite the room</button>
+                        </div>
+                        <div id="worlds"></div>
+                    </div>
+
+                    <div id="screen-play" class="screen play" hidden>
+                        <div class="hud">
+                            <button type="button" class="btn small" id="btn-back" aria-label="Levels"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 L6 10 L12 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg><span class="lbl">Levels</span></button>
+                            <div class="hud-title">
+                                <span class="hud-level" id="hud-level"></span>
+                                <span class="hud-name" id="hud-name"></span>
+                            </div>
+                            <div class="hud-score" aria-live="off">
+                                <span class="hud-label">Score</span>
+                                <strong id="hud-score">0</strong>
+                            </div>
+                            <button type="button" class="btn small" id="btn-restart" aria-label="Restart"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10 A6 6 0 1 1 14 5.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /><path d="M14 1.5 L14 6 L9.5 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></svg><span class="lbl">Restart</span></button>
+                            <button type="button" class="btn small icon-btn mute-btn" data-sfx-toggle aria-label="Sound"></button>
+                        </div>
+                        <div class="birds-row">
+                            <span class="birds-label">Birds</span>
+                            <div class="birds" id="hud-birds" aria-label="Birds left"></div>
+                            <span class="hint" id="hint"></span>
+                        </div>
+                        <div class="stage" id="stage">
+                            <canvas id="game" tabindex="0" role="img" aria-label="Slingshot play area. Drag the bird back and let go to fire. Arrow keys aim, Space fires, Space or tap again while a bird is flying uses its ability."></canvas>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="panel-room" class="panel" role="tabpanel" aria-labelledby="tab-room" hidden>
+                    <div class="room-head">
+                        <p id="room-summary" class="room-summary"></p>
+                        <div class="room-actions">
+                            <button type="button" class="btn primary" id="btn-share-total">Share my total</button>
+                            <button type="button" class="btn" id="btn-sync" hidden>Sync progress</button>
+                        </div>
+                    </div>
+                    <div class="room-cols">
+                        <div class="room-col">
+                            <h2>Ranking</h2>
+                            <ol class="rank" id="room-rank"></ol>
+                        </div>
+                        <div class="room-col">
+                            <h2>Top scorer per level</h2>
+                            <ol class="rank per-level" id="room-levels"></ol>
+                        </div>
+                    </div>
+                </section>
+            </main>
+
+            <div class="overlay" id="result" hidden>
+                <div class="card" role="dialog" aria-modal="true" aria-labelledby="result-title">
+                    <h2 id="result-title"></h2>
+                    <div class="result-stars" id="result-stars" aria-hidden="true"></div>
+                    <p class="result-score"><strong id="result-score">0</strong> points</p>
+                    <p class="result-best" id="result-best"></p>
+                    <div class="result-actions">
+                        <button type="button" class="btn primary" id="btn-next">Next level</button>
+                        <button type="button" class="btn" id="btn-retry">Retry</button>
+                        <button type="button" class="btn" id="btn-levels">Levels</button>
+                        <button type="button" class="btn" id="btn-share">Share</button>
+                    </div>
+                    <p class="result-status" id="result-status" aria-live="polite"></p>
+                </div>
+            </div>
+
+            <div class="note" id="note" role="status" aria-live="polite" hidden></div>
+        </div>
+    </body>

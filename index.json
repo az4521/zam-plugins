@@ -92,6 +92,21 @@
     ],
     "widgets": [
         {
+            "id": "com.zam.apoplectic-avians",
+            "name": "Apoplectic Avians",
+            "version": "1.1.2",
+            "description": "Furious birds, smug cats: fling birds from a slingshot at 15 forts across three worlds, with abilities, stars and scores shared to the room.",
+            "author": "Zam",
+            "path": "widgets/com.zam.apoplectic-avians/widget.html",
+            "sha256": "33f4e115b0562435245dfe676b447bebfcee200440320d17e464690854db2c81",
+            "size": 323586,
+            "icon": {
+                "path": "widgets/com.zam.apoplectic-avians/icon.png",
+                "sha256": "b202b6e086ebd81947b383cd0df028fd8b36895a603017670866d4f2ffebf6b8",
+                "size": 15571
+            }
+        },
+        {
             "id": "com.zam.bumper-links",
             "name": "Bumper Links",
             "version": "1.3.1",
