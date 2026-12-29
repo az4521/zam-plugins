@@ -120,7 +120,10 @@
             const WID = "com.zam.apoplectic-avians";
             const USER = "@player:localhost";
             const EV = "moe.crafty.apoplecticavians";
+            const DAILY_EV = EV + ".daily";
             const CAPS = [
+                "org.matrix.msc2762.send.event:" + DAILY_EV,
+                "org.matrix.msc2762.receive.event:" + DAILY_EV,
                 "org.matrix.msc2762.send.event:m.room.message#m.image",
                 "org.matrix.msc4039.upload_file",
                 "org.matrix.msc2762.send.event:" + EV,
@@ -148,6 +151,19 @@
             events.push(rival("@ada:localhost", { cleared: 9, base: 3100 }, 1000));
             events.push(rival("@grace:localhost", { cleared: 5, base: 2600 }, 1001));
             events.push(rival("@linus:localhost", { cleared: 13, base: 1800 }, 1002));
+
+            // Daily scores: a few rivals yesterday, today and tomorrow (tomorrow is for __avians.setNow in #debug).
+            const DAY = 86400000;
+            const today = Math.floor(Date.now() / DAY);
+            const dailyEvent = (sender, day, best, at) => ({ type: DAILY_EV, sender, origin_server_ts: day * DAY + at, event_id: "$daily" + sender + day + at, content: { v: 1, day, best } });
+            for (const d of [today - 1, today, today + 1]) {
+                events.push(dailyEvent("@ada:localhost", d, [28400, 41250, 0], 1000));
+                events.push(dailyEvent("@ada:localhost", d, [28400, 41250, 52300], 9000));
+                events.push(dailyEvent("@grace:localhost", d, [31050, 0, 0], 2000));
+                events.push(dailyEvent("@a.very.long.name.that.goes.on.and.on:localhost", d, [21000, 33000, 47000], 3000));
+                events.push(dailyEvent("@cheater:localhost", d, [400000, 400000, 400000], -DAY)); // wrong day: ignored
+            }
+            if (location.search.includes("crowd")) for (let i = 0; i < 30; i++) events.push(dailyEvent("@player" + i + ":localhost", today, [20000 + i * 100, 0, 0], 5000 + i));
 
             const frame = document.getElementById("w");
             let widgetId = WID;
@@ -192,9 +208,9 @@
                         if (FAIL_SEND) {
                             log("send refused (failsend mode)");
                             reply({ error: { message: "send refused by host" } });
-                        } else if (d.type === EV) {
-                            const ts = 2000 + events.length;
-                            const ev = { type: EV, sender: USER, origin_server_ts: ts, event_id: "$me" + ts, content: d.content };
+                        } else if (d.type === EV || d.type === DAILY_EV) {
+                            const ts = d.type === DAILY_EV ? Date.now() : 2000 + events.length;
+                            const ev = { type: d.type, sender: USER, origin_server_ts: ts, event_id: "$me" + ts, content: d.content };
                             events.push(ev);
                             sendEventToWidget(ev);
                             reply({ room_id: "!preview:localhost", event_id: ev.event_id });

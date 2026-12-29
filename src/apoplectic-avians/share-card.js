@@ -64,7 +64,7 @@ function star(c, x, y, r, on, tilt = 0) {
     c.restore();
 }
 
-// Text no wider than max: the size drops until it fits.
+// Text no wider than max: the size drops until it fits, then the end is cut with "...".
 function text(c, str, x, y, size, font, color, max, align = "left") {
     c.textAlign = align;
     c.textBaseline = "alphabetic";
@@ -72,7 +72,12 @@ function text(c, str, x, y, size, font, color, max, align = "left") {
     let s = size;
     do c.font = `900 ${s}px ${font}`;
     while (c.measureText(str).width > max && (s -= 2) > 14);
-    c.fillText(str, x, y);
+    let out = str;
+    if (c.measureText(out).width > max) {
+        while (out.length > 1 && c.measureText(out + "...").width > max) out = out.slice(0, -1);
+        out = out + "...";
+    }
+    c.fillText(out, x, y);
 }
 
 function bird(c, type, x, y, px, tilt = 0) {
@@ -100,11 +105,11 @@ function pill(c, str, x, y, size) {
 
 // A cleared level as a challenge: the fort standing again, with the stars and score to beat.
 // sim is a fresh one, with no birds.
-export function levelCard({ level, index, worldName, sim, stars, score }) {
+export function levelCard({ level, index, worldName, sim, stars, score, label }) {
     const cv = newCard();
     const c = paintScene(cv, level, index, sim);
     panel(c, 36, 34, 440, 318, 34);
-    text(c, `${worldName.toUpperCase()}  -  LEVEL ${index + 1}`, 68, 84, 23, BODY, "#7a5f4b", 380);
+    text(c, `${worldName.toUpperCase()}  -  ${label || "LEVEL " + (index + 1)}`, 68, 84, 23, BODY, "#7a5f4b", 380);
     text(c, level.name, 66, 136, 44, DISPLAY, INK, 382);
     for (let i = 0; i < 3; i++) star(c, 112 + i * 92, 200, 41, i < stars, (i - 1) * 0.1);
     text(c, fmt(score), 66, 318, 66, DISPLAY, "#d9531e", 272);
@@ -154,6 +159,42 @@ export function totalCard({ levels, sim, total, stars, starTotal, cleared }) {
     const flock = [["robin", 150, 78], ["tit", 340, 62], ["goose", 560, 84], ["swift", 850, 66], ["puffin", 1050, 84]];
     for (const [type, x, r] of flock) bird(c, type, x, 548 - r * 0.96, r, -0.06);
     text(c, "CAN YOU BEAT ME?", CARD_W / 2, CARD_H - 24, 32, DISPLAY, CREAM, 800, "center");
+    return cv;
+}
+
+// The day's results: the top five with their scores, and the best player on each level.
+// rows: [{ name, total, stars }] already ranked. tops: [{ name, score } or null] for each of the three levels.
+export function dailyCard({ dayTitle, dateText, rows, tops, levelNames }) {
+    const cv = newCard();
+    const c = cv.getContext("2d");
+    c.fillStyle = "#9ad8f5";
+    c.fillRect(0, 0, CARD_W, CARD_H);
+    c.fillStyle = "#7bbf4a";
+    c.fillRect(0, CARD_H - 92, CARD_W, 92);
+    text(c, "APOPLECTIC AVIANS", 44, 78, 46, DISPLAY, INK, 700);
+    text(c, `${dayTitle}  -  ${dateText}`, 46, 118, 28, BODY, INK, 1100);
+    // podium
+    panel(c, 40, 148, 640, 420, 34);
+    text(c, "TOP FIVE", 74, 204, 26, BODY, "#7a5f4b", 300);
+    if (!rows.length) text(c, "Nobody scored yet", 74, 290, 34, BODY, INK, 560);
+    rows.slice(0, 5).forEach((r, i) => {
+        const y = 240 + i * 72;
+        text(c, `${r.rank}.`, 74, y + 36, 32, DISPLAY, INK, 60);
+        text(c, r.name, 132, y + 36, 32, DISPLAY, INK, 360);
+        text(c, `${fmt(r.total)}`, 652, y + 36, 32, DISPLAY, "#d9531e", 170, "right");
+        text(c, `${r.stars}/9 stars`, 132, y + 64, 20, BODY, "#7a5f4b", 300);
+    });
+    // best per level
+    panel(c, 712, 148, 448, 420, 34);
+    text(c, "BEST PER LEVEL", 746, 204, 26, BODY, "#7a5f4b", 380);
+    ["EASY", "MEDIUM", "HARD"].forEach((word, i) => {
+        const y = 222 + i * 112;
+        text(c, `${word}: ${levelNames[i] || ""}`, 746, y + 26, 24, BODY, "#7a5f4b", 380);
+        const top = tops[i];
+        text(c, top ? top.name : "Nobody cleared it", 746, y + 68, 32, DISPLAY, INK, 380);
+        if (top) text(c, fmt(top.score) + " points", 746, y + 98, 22, BODY, "#d9531e", 380);
+    });
+    text(c, "CAN YOU BEAT THEM?", CARD_W / 2, CARD_H - 30, 32, DISPLAY, CREAM, 800, "center");
     return cv;
 }
 

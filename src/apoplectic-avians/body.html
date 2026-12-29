@@ -7,6 +7,7 @@
                 </div>
                 <nav class="tabs" role="tablist" aria-label="Sections">
                     <button type="button" role="tab" id="tab-play" class="tab" aria-selected="true" aria-controls="panel-play" data-tab="play">Play</button>
+                    <button type="button" role="tab" id="tab-daily" class="tab" aria-selected="false" aria-controls="panel-daily" data-tab="daily" tabindex="-1">Daily</button>
                     <button type="button" role="tab" id="tab-room" class="tab" aria-selected="false" aria-controls="panel-room" data-tab="room" tabindex="-1">In this room</button>
                 </nav>
                 <button type="button" class="icon-btn" data-sfx-toggle></button>
@@ -17,7 +18,10 @@
                     <div id="screen-levels" class="screen levels">
                         <div class="levels-head">
                             <p class="lede">The cats stole the eggs. Fling the furious birds at their forts.</p>
-                            <button type="button" class="btn" id="btn-invite" disabled>Invite the room</button>
+                            <div class="levels-actions">
+                                <button type="button" class="btn" id="btn-to-daily">Daily levels</button>
+                                <button type="button" class="btn" id="btn-invite" disabled>Invite the room</button>
+                            </div>
                         </div>
                         <div id="worlds"></div>
                     </div>
@@ -32,6 +36,7 @@
                             <div class="hud-score" aria-live="off">
                                 <span class="hud-label">Score</span>
                                 <strong id="hud-score">0</strong>
+                                <span class="hud-bests"><span id="hud-best"></span><span id="hud-room"></span></span>
                             </div>
                             <button type="button" class="btn small" id="btn-restart" aria-label="Restart"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10 A6 6 0 1 1 14 5.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" /><path d="M14 1.5 L14 6 L9.5 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></svg><span class="lbl">Restart</span></button>
                             <button type="button" class="btn small icon-btn mute-btn" data-sfx-toggle aria-label="Sound"></button>
@@ -44,6 +49,34 @@
                         <div class="stage" id="stage">
                             <canvas id="game" tabindex="0" role="img" aria-label="Slingshot play area. Drag the bird back and let go to fire. Arrow keys aim, Space fires, Space or tap again while a bird is flying uses its ability."></canvas>
                         </div>
+                    </div>
+                </section>
+
+                <section id="panel-daily" class="panel" role="tabpanel" aria-labelledby="tab-daily" hidden>
+                    <div class="daily" id="daily">
+                        <div class="daily-head">
+                            <h2 id="daily-heading"></h2>
+                            <p class="daily-countdown" id="daily-countdown"></p>
+                        </div>
+                        <div class="daily-levels" id="daily-levels"></div>
+                        <p class="daily-mine" id="daily-mine"></p>
+                        <h3 class="daily-h">Today's leaderboard</h3>
+                        <p class="daily-note">Live: it updates as the room plays.</p>
+                        <ol class="rank" id="daily-today-rank"></ol>
+                        <h3 class="daily-h">Top scorer per level today</h3>
+                        <ol class="rank per-level" id="daily-today-top"></ol>
+                        <h3 class="daily-h" id="daily-yday-heading"></h3>
+                        <p class="daily-note" id="daily-yday-note"></p>
+                        <div class="daily-actions">
+                            <button type="button" class="btn primary" id="btn-share-daily">Share results</button>
+                        </div>
+                        <ol class="rank" id="daily-rank"></ol>
+                        <h3 class="daily-h">Top scorer per level</h3>
+                        <ol class="rank per-level" id="daily-top"></ol>
+                        <h3 class="daily-h">Practice past levels</h3>
+                        <p class="daily-note">Play earlier days again. Practice scores do not count.</p>
+                        <div id="daily-practice"></div>
+                        <button type="button" class="btn" id="btn-practice-more" hidden>Show more days</button>
                     </div>
                 </section>
 
@@ -74,6 +107,7 @@
                     <div class="result-stars" id="result-stars" aria-hidden="true"></div>
                     <p class="result-score"><strong id="result-score">0</strong> points</p>
                     <p class="result-best" id="result-best"></p>
+                    <p class="result-best" id="result-room"></p>
                     <div class="result-actions">
                         <button type="button" class="btn primary" id="btn-next">Next level</button>
                         <button type="button" class="btn" id="btn-retry">Retry</button>

@@ -471,6 +471,21 @@ canvas:focus-visible,
     border-radius: 12px;
     background: var(--card);
 }
+.hud-score {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+}
+.hud-bests {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    font-size: 11px;
+    line-height: 1.25;
+    color: var(--muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
 .hud-label {
     font-size: 12px;
     color: var(--muted);
@@ -708,6 +723,7 @@ canvas:focus-visible,
     }
     .tab {
         flex: 1;
+        padding: 6px 8px;
     }
     .top .icon-btn {
         margin-left: auto;
@@ -736,4 +752,76 @@ canvas:focus-visible,
 }
 .levels-head .btn {
     flex: none;
+}
+.levels-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    flex: none;
+}
+
+/* Daily */
+.daily {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px 14px 20px;
+}
+.daily-head h2 {
+    margin: 4px 0 2px;
+    font-family: "Arial Black", "Trebuchet MS", sans-serif;
+    font-size: 19px;
+}
+.daily-countdown {
+    margin: 0 0 10px;
+    font-size: 14px;
+    color: var(--muted);
+}
+.daily-levels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 10px;
+}
+.daily-levels .card-level {
+    align-self: stretch;
+}
+.daily-mine {
+    margin: 12px 0 0;
+    font-size: 15px;
+}
+.daily-h {
+    margin: 16px 0 6px;
+    font-family: "Arial Black", "Trebuchet MS", sans-serif;
+    font-size: 15px;
+}
+.daily-note {
+    margin: 4px 0 8px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.daily-actions {
+    margin: 4px 0 12px;
+}
+.practice-day {
+    margin: 12px 0 6px;
+    font-size: 14px;
+}
+@media (max-width: 520px) {
+    .levels-head {
+        flex-wrap: wrap;
+        gap: 4px 12px;
+    }
+    /* the title goes under the score and buttons when there is no room beside them */
+    .app.playing .hud {
+        flex-wrap: wrap;
+    }
+    .app.playing .hud-title {
+        order: 1;
+        flex: 0 1 auto;
+        max-width: 100%;
+    }
+    .hud-level {
+        white-space: nowrap;
+    }
 }
