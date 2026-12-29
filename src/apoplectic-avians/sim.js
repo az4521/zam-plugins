@@ -516,7 +516,8 @@ export function createSim(level) {
         ability() {
             if (phase !== "flying" || !activeBird || activeBird.dead) return false;
             const b = activeBird;
-            if (b.impacted || b.abilityUsed) return false;
+            // the puffin can still be set off by hand after it lands, before its fuse runs out
+            if (b.abilityUsed || (b.impacted && b.type !== "puffin")) return false;
             const p = b.body.getPosition();
             const v = b.body.getLinearVelocity();
             if (b.type === "tit") {

@@ -393,3 +393,34 @@ describe("off the side", () => {
         expect(sim.phase).toBe("aim");
     });
 });
+
+describe("puffin after a hit", () => {
+    // fly until the bird touches something, then act
+    const afterHit = (type, act) => {
+        const sim = createSim({ birds: [type, "robin"], blocks: [], cats: [["kitten", 28, 0.4]] });
+        sim.launch(-1.5, -0.3);
+        for (let i = 0; i < 300 && !sim.takeEvents().some((e) => e.name === "hit"); i++) sim.step();
+        for (let i = 0; i < 6; i++) sim.step();
+        const used = act ? sim.ability() : null;
+        const t = sim.time;
+        let boom = null;
+        for (let i = 0; i < 120 && boom === null; i++) {
+            const e = sim.takeEvents().find((x) => x.name === "explode");
+            if (e) boom = e.t - t;
+            sim.step();
+        }
+        return { used, boom, again: sim.ability() };
+    };
+    it("explodes at once when tapped, and only once", () => {
+        const r = afterHit("puffin", true);
+        expect(r.used).toBe(true);
+        expect(r.boom).toBeLessThan(0.05);
+        expect(r.again).toBe(false);
+    });
+    it("still goes off by itself when not tapped", () => {
+        expect(afterHit("puffin", false).boom).toBeGreaterThan(0.5);
+    });
+    it("other birds still lose their ability when they hit something", () => {
+        for (const type of ["tit", "swift", "goose"]) expect(afterHit(type, true).used, type).toBe(false);
+    });
+});

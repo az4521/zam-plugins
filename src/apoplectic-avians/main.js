@@ -135,12 +135,31 @@ function storeText(key, v) {
 }
 const userKey = () => ZamWidget.userId || "solo";
 let progress = emptyProgress();
+// Bests and stars only go up, so any two copies merge to the higher of each. Returns true when into changed.
+function raise(into, from) {
+    let changed = false;
+    for (let i = 0; i < N; i++) {
+        if (from.best[i] > into.best[i]) {
+            into.best[i] = from.best[i];
+            changed = true;
+        }
+        if (from.stars[i] > into.stars[i]) {
+            into.stars[i] = from.stars[i];
+            changed = true;
+        }
+    }
+    return changed;
+}
+function raiseFromStore(all) {
+    const mine = all[userKey()] || {};
+    return raise(progress, { best: cleanArr(mine.best, 400000), stars: cleanArr(mine.stars, 3) });
+}
 function loadProgress() {
-    const mine = storeAll()[userKey()] || {};
-    progress = { best: cleanArr(mine.best, 400000), stars: cleanArr(mine.stars, 3) };
+    return raiseFromStore(storeAll());
 }
 function saveProgress() {
     const all = storeAll();
+    raiseFromStore(all); // never write over something better
     all[userKey()] = progress;
     storeSave(all);
 }
@@ -177,9 +196,11 @@ function ingest(ev) {
     const v = validRoom(ev.content);
     if (!v) return;
     const ts = Number(ev.origin_server_ts) || 0;
+    // a player whose saved progress was missing can send a lower set later: keep the best of all of them
     const prev = roomPlayers.get(ev.sender);
-    if (prev && prev.ts > ts) return;
-    roomPlayers.set(ev.sender, Object.assign(v, { ts }));
+    if (prev) raise(v, prev);
+    v.total = totalOf(v);
+    roomPlayers.set(ev.sender, Object.assign(v, { ts: Math.max(ts, prev ? prev.ts : 0) }));
 }
 function localpart(uid) {
     const s = String(uid || "").replace(/^@/, "").split(":")[0];
@@ -948,43 +969,75 @@ showScreen("levels");
 new ResizeObserver(() => resizeCanvas()).observe(stage);
 resizeCanvas();
 
+let sawOwn = false; // one of the player's own score events has been read from the room
 function mergeOwn(ev) {
-    if (ev.type !== EV) return;
+    if (ev.type !== EV) return false;
     const v = validRoom(ev.content);
-    if (!v) return;
-    for (let i = 0; i < N; i++) {
-        if (v.best[i] > progress.best[i]) progress.best[i] = v.best[i];
-        if (v.stars[i] > progress.stars[i]) progress.stars[i] = v.stars[i];
-    }
+    if (!v) return false;
+    sawOwn = true;
+    if (!raise(progress, v)) return false;
     saveProgress();
+    return true;
 }
-ZamWidget.onEvent((ev) => {
-    if (ev && ev.sender === ZamWidget.userId) mergeOwn(ev);
-    else ingest(ev);
+// Take in room events, and redraw what they change. The level menu is only rebuilt when it has to be.
+function takeRoomEvents(events) {
+    let changed = false;
+    for (const ev of events) {
+        if (!ev) continue;
+        if (ev.sender === ZamWidget.userId) changed = mergeOwn(ev) || changed;
+        else ingest(ev);
+    }
+    if (changed) renderLevels();
     if (!$("panel-room").hidden) renderRoom();
-});
+}
+ZamWidget.onEvent((ev) => takeRoomEvents([ev]));
+async function readRoom() {
+    takeRoomEvents(await ZamWidget.readEvents(EV, 200));
+}
+// Just after an update the saved copy can be gone and the first read can come back empty or refused.
+// Look again a few times, until one of the player's own events turns up.
+const RETRY_MS = [1500, 5000, 15000];
+function retryRead(n) {
+    if (sawOwn || n >= RETRY_MS.length) return;
+    setTimeout(async () => {
+        if (sawOwn) return;
+        if (loadProgress()) renderLevels();
+        try {
+            await readRoom();
+        } catch (e) {
+            /* the next try may work */
+        }
+        retryRead(n + 1);
+    }, RETRY_MS[n]);
+}
+let started = false;
 // a card opened while the widget is already running
 window.addEventListener("message", (e) => {
     const m = e.data;
-    if (e.source !== window.parent || !m || m.api !== "toWidget" || m.action !== LAUNCH_KEY || m.widgetId !== ZamWidget.widgetId) return;
+    if (e.source !== window.parent || !m || m.api !== "toWidget" || m.widgetId !== ZamWidget.widgetId) return;
+    if (m.action === "notify_capabilities" && started) {
+        // permissions changed while running (new ones are asked for after an update)
+        $("btn-invite").disabled = !canSendMessage();
+        readRoom().catch(() => {});
+        return;
+    }
+    if (m.action !== LAUNCH_KEY) return;
     const d = m.data || {};
     openChallenge(parseLaunch(d.data || d));
 });
 ZamWidget.ready
     .then(async () => {
+        started = true;
         if (!canSendEvent()) showNote("Room sharing is off, so you are playing solo.");
         try {
-            const events = await ZamWidget.readEvents(EV, 200);
-            for (const ev of events) {
-                if (ev.sender === ZamWidget.userId) mergeOwn(ev);
-                else ingest(ev);
-            }
+            await readRoom();
         } catch (e) {
             showNote("Could not read this room's scores.");
         }
         $("btn-invite").disabled = !canSendMessage();
         renderLevels();
         renderRoom();
+        retryRead(0);
         openChallenge(parseLaunch(new URLSearchParams(location.search).get("launch")));
     })
     .catch(() => {});
