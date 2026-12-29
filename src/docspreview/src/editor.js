@@ -1,7 +1,8 @@
 /**
  * Editing Word, Excel, PowerPoint and OpenDocument files in a web editor that
- * runs in the browser (https://github.com/ranuts/document). Its server only
- * serves static files: the document is handed to the page, never uploaded.
+ * runs in the browser (https://github.com/ranuts/document). The page gets the
+ * decrypted document, so whoever runs its server can read it: there is no
+ * default server, and the notice says so before anything is loaded.
  */
 import { t } from "./strings.js";
 
@@ -11,7 +12,6 @@ export const SLIDES = /\.(pptx|ppt|odp)$/i;
 const OPEN_DOCUMENT = /\.(odt|ods|odp)$/i;
 /** Old formats the editor reads but cannot write. */
 const SAVED_AS = { doc: "docx", xls: "xlsx", ppt: "pptx" };
-const DEFAULT_EDITOR = "https://documentpreview.victorewik.es";
 const MIME = {
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -62,13 +62,13 @@ async function configured() {
 
 /**
  * The editor to use, or null. In order: the plugin setting, the Zam client's
- * config.json, the default one. "off" in either place hides the button.
+ * config.json. With neither, or "off", there is no editor and no button.
  */
 export async function findEditor(zam) {
     let value = String(zam.settings?.get("webEditor", "") || "").trim();
     if (!value) value = (await (fromConfig ||= configured())).trim();
     if (value.toLowerCase() === "off") return null;
-    return clean(value || DEFAULT_EDITOR);
+    return clean(value);
 }
 
 const make = (tag, css, text) => {
@@ -144,7 +144,6 @@ export function askToOpen(zam, { name, editor, view }) {
                         "margin:0 0 10px",
                         t("noticeLocal", { host: editor.host }),
                     ),
-                    make("p", "margin:0 0 10px", t("noticeBeta")),
                 );
                 const warning = (text) =>
                     box.append(
@@ -154,6 +153,8 @@ export function askToOpen(zam, { name, editor, view }) {
                             text,
                         ),
                     );
+                warning(t("noticeServer", { host: editor.host }));
+                box.append(make("p", "margin:0 0 10px", t("noticeBeta")));
                 if (OPEN_DOCUMENT.test(name)) warning(t("noticeOdf"));
                 const ext = name.split(".").pop().toLowerCase();
                 if (!view && SAVED_AS[ext])

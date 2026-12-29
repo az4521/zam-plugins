@@ -665,7 +665,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     return code;
 }
 
-let accepted = false; // the notice has been accepted since the app started
+let accepted = null; // the editor whose notice has been accepted since the app started
 
 /** The web editor, full screen. Read only, it is the viewer for presentations. */
 async function openInEditor(zam, roomId, eventId, editor, readonly) {
@@ -692,10 +692,10 @@ async function openDocument(zam, roomId, eventId) {
     const info = fileInfo(zam, roomId, eventId);
     const editor = info && SLIDES.test(info.name) && !(info.size > MAX_BYTES) ? await findEditor(zam) : null;
     if (!editor) return openViewer(zam, roomId, eventId);
-    const answer = accepted ? "go" : await askToOpen(zam, { name: info.name, editor, view: true });
+    const answer = accepted === editor.base ? "go" : await askToOpen(zam, { name: info.name, editor, view: true });
     if (answer === "other") return openViewer(zam, roomId, eventId);
     if (answer !== "go") return;
-    accepted = true;
+    accepted = editor.base;
     await openInEditor(zam, roomId, eventId, editor, true);
 }
 
@@ -840,7 +840,7 @@ function openViewer(zam, roomId, eventId) {
                 const pencil = button(icon("edit"), t("edit"), async () => {
                     const answer = await askToOpen(zam, { name, editor });
                     if (answer !== "go" || !open || !tryClose()) return;
-                    accepted = true;
+                    accepted = editor.base;
                     await openInEditor(zam, roomId, eventId, editor, false);
                 });
                 pencil.style.display = "none";
@@ -999,5 +999,5 @@ export function onunload() {
     closeCurrent?.();
     closeCurrent = null;
     cache.clear();
-    accepted = false;
+    accepted = null;
 }

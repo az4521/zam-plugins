@@ -4,6 +4,9 @@ The plugin edits documents with [ranuts/document](https://github.com/ranuts/docu
 which runs entirely in the browser. You only serve its files: there is no
 document server, no database and no accounts.
 
+Whoever controls this server can see the documents people open with it,
+unencrypted, by changing the page it serves. Tell your users who runs it.
+
 ## 1. DNS
 
 Point a subdomain (for example `editor.example.org`) at your server.
@@ -61,12 +64,11 @@ visitors elsewhere, add this to the Caddy block:
 
 ## 6. Tell the plugin
 
-Any of these, the first one wins:
+There is no default server. Either of these, the first one wins:
 
 1. The plugin setting **Web editor address**.
 2. Zam's `config.json`, for everyone using that client:
    `"docs_web_editor": { "url": "https://editor.example.org" }`
-3. Nothing: `https://documentpreview.victorewik.es`.
 
 ## Updating
 

@@ -65,8 +65,8 @@ writeJson(
                 type: "text",
                 label: "Web editor address",
                 description:
-                    "It only serves static files: documents open in your browser and are not uploaded. Leave empty for the default, use your own, or write off to hide the button.",
-                placeholder: "https://documentpreview.victorewik.es",
+                    "Whoever runs this server can see the documents you open in the editor unencrypted, even from encrypted rooms. Only use one you trust. There is no default: leave empty for no editor, unless your Zam sets one (write off to hide it).",
+                placeholder: "https://editor.example.org",
             },
         ],
     },
