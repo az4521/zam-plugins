@@ -23,7 +23,7 @@ const root = join(here, "..", "..");
 const PLUGIN = {
     id: "es.victorewik.docspreview",
     name: "Documents preview",
-    version: "0.11.2",
+    version: "1.0.0",
     description:
         "Cards and preview for PDF, Office, LibreOffice, and text files.",
     author: "victorewik",
@@ -59,6 +59,16 @@ writeJson(
         entry: "main.js",
         minAppVersion: MIN_APP_VERSION,
         capabilities: ["ui", "messages:read", "messages:send", "rooms:read"],
+        settings: [
+            {
+                key: "webEditor",
+                type: "text",
+                label: "Web editor address",
+                description:
+                    "It only serves static files: documents open in your browser and are not uploaded. Leave empty for the default, use your own, or write off to hide the button.",
+                placeholder: "https://documentpreview.victorewik.es",
+            },
+        ],
     },
     2,
 );

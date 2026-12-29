@@ -43,6 +43,9 @@ export const MESSAGES = {
         lineNumbers: "Line numbers",
         savedAsUtf8: "The edited copy will be sent as UTF-8.",
         readOnlyLarge: "Read-only: the file is over 1 MB.",
+        edit: "Open in web editor",
+        editOn: "Open on {host}?",
+        finishCell: "Typing in a cell? Press Enter before sending.",
     },
     aii: {
         noText: "ܠܐ ܦܝܫܐ ܡܫܟܚܐ ܟܬܒܐ ܝܢ ܨܘܪ̈ܬܐ ܩܐ ܚܙܝܬܐ.",
@@ -85,6 +88,9 @@ export const MESSAGES = {
         lineNumbers: "ܡܢܝܢ̈ܐ ܕܣܪ̈ܓܐ",
         savedAsUtf8: "ܢܘܣܚܐ ܫܘܚܠܦܐ ܒܕ ܦܝܫ ܫܘܕܪܐ ܒ UTF-8.",
         readOnlyLarge: "ܠܩܪܝܬܐ ܒܠܚܘܕ: ܦܐܝܠ ܝܬܝܪ ܡܢ 1 MB ܝܠܗ.",
+        edit: "ܦܬܘܚ ܒܡܫܚܠܦܢܐ ܕܘܝܒ",
+        editOn: "ܦܬܘܚ ܒ {host}؟",
+        finishCell: "ܟܬܒܬ ܒܓܘ ܬܐܐ؟ ܕܥܘܨ Enter ܩܕܡ ܫܕܪܬܐ.",
     },
     de: {
         noText: "Keine Texte oder Bilder zum Anzeigen gefunden.",
@@ -127,6 +133,9 @@ export const MESSAGES = {
         lineNumbers: "Zeilennummern",
         savedAsUtf8: "Die bearbeitete Kopie wird als UTF-8 gesendet.",
         readOnlyLarge: "Nur lesen: Die Datei ist größer als 1 MB.",
+        edit: "Im Web-Editor öffnen",
+        editOn: "Auf {host} öffnen?",
+        finishCell: "Noch in einer Zelle? Vor dem Senden Enter drücken.",
     },
     es: {
         noText: "No se ha encontrado texto ni imágenes que mostrar.",
@@ -169,6 +178,9 @@ export const MESSAGES = {
         lineNumbers: "Números de línea",
         savedAsUtf8: "La copia editada se enviará en UTF-8.",
         readOnlyLarge: "Solo lectura: el archivo pesa más de 1 MB.",
+        edit: "Abrir en el editor web",
+        editOn: "¿Abrir en {host}?",
+        finishCell: "¿Estás escribiendo en una celda? Pulsa Intro antes de enviar.",
     },
     fr: {
         noText: "Aucun texte ni image à afficher.",
@@ -211,6 +223,9 @@ export const MESSAGES = {
         lineNumbers: "Numéros de ligne",
         savedAsUtf8: "La copie modifiée sera envoyée en UTF-8.",
         readOnlyLarge: "Lecture seule : le fichier dépasse 1 Mo.",
+        edit: "Ouvrir dans l'éditeur web",
+        editOn: "Ouvrir sur {host} ?",
+        finishCell: "Saisie en cours dans une cellule ? Appuyez sur Entrée avant d'envoyer.",
     },
     ja: {
         noText: "表示できるテキストや画像が見つかりませんでした。",
@@ -253,6 +268,9 @@ export const MESSAGES = {
         lineNumbers: "行番号",
         savedAsUtf8: "編集したコピーはUTF-8で送信されます。",
         readOnlyLarge: "読み取り専用: ファイルが1 MBを超えています。",
+        edit: "ウェブエディターで開く",
+        editOn: "{host}で開きますか？",
+        finishCell: "セルに入力中ですか？送信する前にEnterを押してください。",
     },
     pt: {
         noText: "Nenhum texto ou imagem encontrado para mostrar.",
@@ -295,6 +313,9 @@ export const MESSAGES = {
         lineNumbers: "Números de linha",
         savedAsUtf8: "A cópia editada será enviada em UTF-8.",
         readOnlyLarge: "Somente leitura: o arquivo tem mais de 1 MB.",
+        edit: "Abrir no editor web",
+        editOn: "Abrir em {host}?",
+        finishCell: "Digitando em uma célula? Pressione Enter antes de enviar.",
     },
     ru: {
         noText: "Не найдено текста или изображений для показа.",
@@ -337,6 +358,9 @@ export const MESSAGES = {
         lineNumbers: "Номера строк",
         savedAsUtf8: "Изменённая копия будет отправлена в UTF-8.",
         readOnlyLarge: "Только чтение: файл больше 1 МБ.",
+        edit: "Открыть в веб-редакторе",
+        editOn: "Открыть на {host}?",
+        finishCell: "Вводите в ячейку? Нажмите Enter перед отправкой.",
     },
     uk: {
         noText: "Не знайдено тексту чи зображень для показу.",
@@ -379,6 +403,9 @@ export const MESSAGES = {
         lineNumbers: "Номери рядків",
         savedAsUtf8: "Змінену копію буде надіслано в UTF-8.",
         readOnlyLarge: "Лише читання: файл важить понад 1 МБ.",
+        edit: "Відкрити у веб-редакторі",
+        editOn: "Відкрити на {host}?",
+        finishCell: "Вводите дані? Натисніть Enter перед надсиланням.",
     },
     zh: {
         noText: "未找到可显示的文字或图片。",
@@ -421,6 +448,9 @@ export const MESSAGES = {
         lineNumbers: "行号",
         savedAsUtf8: "编辑后的副本将以 UTF-8 发送。",
         readOnlyLarge: "只读：文件超过 1 MB。",
+        edit: "在网页编辑器中打开",
+        editOn: "在 {host} 上打开？",
+        finishCell: "正在单元格中输入？发送前请按回车键。",
     },
 };
 

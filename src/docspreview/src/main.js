@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import { odtPage } from "./odt.js";
 import { flow, sheetsOf } from "./pages.js";
 import { t } from "./strings.js";
+import { EDITABLE, findEditor, forgetEditors, openEditor } from "./editor.js";
 import { checkZip } from "./zip.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
@@ -61,6 +62,7 @@ const ICONS = {
     jump: "M20 5v5a4 4 0 0 1-4 4H5 M9 10l-4 4 4 4",
     download: "M12 4v11 M7 11l5 5 5-5 M5 20h14",
     close: "M6 6l12 12 M18 6L6 18",
+    edit: "M4 20h4L19 9l-4-4L4 16z M13 7l4 4",
 };
 function icon(name) {
     const NS = "http://www.w3.org/2000/svg";
@@ -400,7 +402,7 @@ function buildCard(zam, row, roomId, eventId, info, bubble) {
             style?.dispose();
         },
     });
-    card = make("div", "box-sizing:border-box;width:min(320px,calc(100vw - 104px));max-width:100%;margin-top:6px;border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;background:#fff;color:#222;border:1px solid rgba(0,0,0,.12)");
+    card = make("div", "box-sizing:border-box;width:24rem;max-width:100%;margin-top:6px;border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;background:#fff;color:#222;border:1px solid rgba(0,0,0,.12)");
     if (!bubble) card.style.cssText += ";flex-basis:100%;order:99;margin-left:52px;max-width:calc(100% - 52px)";
     card.setAttribute("role", "button");
     card.tabIndex = 0;
@@ -799,6 +801,43 @@ function openViewer(zam, roomId, eventId) {
             const percent = button("100%", t("resetZoom"), () => setZoom(1));
             if (window.innerWidth < 430) percent.style.display = "none"; // leaves room for the file name
             button(icon("plus"), t("zoomIn"), () => setZoom(zoom + 0.25));
+            // The pencil shows up only when this account has an editor to use.
+            if (EDITABLE.test(name)) {
+                let editor = null,
+                    armed = false;
+                const pencil = button(icon("edit"), t("edit"), async () => {
+                    // The file leaves the app (decrypted), so say where it goes first.
+                    if (!armed) {
+                        armed = true;
+                        pencil.style.fontSize = "12px";
+                        pencil.textContent = t("editOn", { host: editor.host });
+                        setTimeout(() => {
+                            armed = false;
+                            pencil.replaceChildren(icon("edit"));
+                        }, 4000);
+                        return;
+                    }
+                    const { blob } = await getMedia(zam, roomId, eventId);
+                    if (!open) return;
+                    close();
+                    closeCurrent = openEditor(zam, {
+                        roomId,
+                        name,
+                        blob,
+                        editor,
+                        onClosed: () => (closeCurrent = null),
+                    });
+                });
+                pencil.style.display = "none";
+                Promise.resolve()
+                    .then(() => findEditor(zam))
+                    .then((found) => {
+                        if (!found) return;
+                        editor = found;
+                        pencil.style.display = "flex";
+                    })
+                    .catch(() => {});
+            }
             button(icon("jump"), t("goToMessage"), () => {
                 if (tryClose()) zam.navigation.openRoom(roomId, { eventId });
             });
@@ -929,6 +968,7 @@ function openViewer(zam, roomId, eventId) {
 }
 
 export function onload(zam) {
+    forgetEditors();
     zam.messages.addAction({
         id: "vista-previa",
         label: t("preview"),
