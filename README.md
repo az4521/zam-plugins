@@ -81,6 +81,9 @@ index.json, which Zam shows as they are: English only.
     pnpm build:docspreview
                          writes plugins/es.victorewik.docspreview and its
                          index.json entry
+    pnpm pack:docspreview-editor
+                         repacks that plugin's ONLYOFFICE editors (only to
+                         change them), then run its build
     pnpm build:teto      puts src/teto-tts into plugins/moe.crafty.teto-tts
                          (never add voicebank files: users get them from
                          the official site)

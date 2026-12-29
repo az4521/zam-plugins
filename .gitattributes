@@ -3,3 +3,4 @@ widgets/**/widget.html -diff linguist-generated
 themes/** -text
 plugins/moe.crafty.teto-tts/** -text
 src/teto-tts/** -text
+plugins/es.victorewik.docspreview/editor/**/*.gz binary

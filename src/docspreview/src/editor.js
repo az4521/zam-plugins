@@ -1,9 +1,12 @@
 /**
- * Editing Word, Excel, PowerPoint and OpenDocument files in a web editor that
- * runs in the browser (https://github.com/ranuts/document). The page gets the
- * decrypted document, so whoever runs its server can read it: there is no
- * default server, and the notice says so before anything is loaded.
+ * Editing Word, Excel, PowerPoint, OpenDocument and PDF files with the
+ * ONLYOFFICE editors, which ship with the plugin (editor/) and run in the
+ * browser. They run in Zam's widget-runner.html, a page with an origin of its
+ * own, and get their files and the document from here by postMessage: nothing
+ * is uploaded, and that page cannot use the network (editor/frame/files.js).
  */
+import FRAME from "editor-frame";
+import { appOf, assetOf, packsFor, standIn } from "./packs.js";
 import { t } from "./strings.js";
 
 export const EDITABLE = /\.(docx|doc|odt|rtf|xlsx|xls|ods|pptx|ppt|odp|pdf)$/i;
@@ -23,52 +26,66 @@ const MIME = {
     pdf: "application/pdf",
 };
 
-/** https only: that page gets the document. */
-function clean(value) {
-    const text = String(value || "").trim();
-    if (!text) return null;
-    try {
-        const u = new URL(text.includes("://") ? text : "https://" + text);
-        const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-        if (u.protocol !== "https:" && !(local && u.protocol === "http:"))
-            return null;
-        return {
-            base: u.origin + u.pathname.replace(/\/+$/, ""),
-            origin: u.origin,
-            host: u.host,
-        };
-    } catch {
-        return null;
-    }
+const gunzip = (bytes) =>
+    new Response(
+        new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
+    ).arrayBuffer();
+
+/** The editor's files, by path, from the plugin's assets (see packs.js). */
+function library(zam) {
+    const packs = new Map();
+    const load = (asset) => {
+        if (!packs.has(asset))
+            packs.set(
+                asset,
+                zam.assets.get(asset).then(async (packed) => {
+                    const data = await gunzip(packed);
+                    if (asset.startsWith("editor/fonts/")) return data;
+                    const start = 4 + new DataView(data).getUint32(0, true);
+                    const list = JSON.parse(
+                        new TextDecoder().decode(
+                            new Uint8Array(data, 4, start - 4),
+                        ),
+                    );
+                    const files = new Map();
+                    let at = start;
+                    for (const [path, size] of list) {
+                        files.set(path, [at, at + size]);
+                        at += size;
+                    }
+                    return { data, files };
+                }),
+            );
+        return packs.get(asset);
+    };
+    return {
+        load,
+        /** A copy of the file, or null if the editor has none by that name. */
+        async file(path) {
+            path = standIn(path);
+            const pack = await load(assetOf(path));
+            if (pack instanceof ArrayBuffer) return pack.slice(0);
+            const range = pack.files.get(path);
+            return range ? pack.data.slice(...range) : null;
+        },
+    };
 }
 
-let fromConfig;
-export const forgetEditors = () => (fromConfig = undefined);
+export const editorAvailable = (zam) =>
+    typeof zam.assets?.get === "function" &&
+    typeof DecompressionStream === "function";
 
-/** The Zam client's own choice, if its config.json names one. */
-async function configured() {
-    if (!/^https?:$/.test(location.protocol)) return "";
+/** Whether the editor for this file is on the device already. */
+export async function editorDownloaded(zam, name) {
+    const type = name.split(".").pop().toLowerCase();
     try {
-        const res = await fetch(new URL("/config.json", location.origin), {
-            signal: AbortSignal.timeout(8000),
-        });
-        return res.ok
-            ? String((await res.json())?.docs_web_editor?.url || "")
-            : "";
+        const found = await Promise.all(
+            packsFor(type).map((asset) => zam.assets.cached(asset)),
+        );
+        return found.every(Boolean);
     } catch {
-        return "";
+        return false;
     }
-}
-
-/**
- * The editor to use, or null. In order: the plugin setting, the Zam client's
- * config.json. With neither, or "off", there is no editor and no button.
- */
-export async function findEditor(zam) {
-    let value = String(zam.settings?.get("webEditor", "") || "").trim();
-    if (!value) value = (await (fromConfig ||= configured())).trim();
-    if (value.toLowerCase() === "off") return null;
-    return clean(value);
 }
 
 const make = (tag, css, text) => {
@@ -94,13 +111,21 @@ function isDark(el) {
     return 0.299 * r + 0.587 * g + 0.114 * b < 128;
 }
 
+/** The editor has no Suret. */
+const language = () => {
+    const lang = (document.documentElement.lang || "en")
+        .toLowerCase()
+        .split("-")[0];
+    return lang === "aii" ? "en" : lang;
+};
+
 let asking = false; // one notice at a time
 
 /**
- * The notice before anything is loaded from the editor's server.
+ * The notice before the editor opens, with its download if there is one.
  * Resolves with "go", "other" (the second button) or null.
  */
-export function askToOpen(zam, { name, editor, view }) {
+export function askToOpen(zam, { name, downloaded, view }) {
     if (asking) return Promise.resolve(null);
     asking = true;
     return new Promise((resolve) => {
@@ -139,11 +164,7 @@ export function askToOpen(zam, { name, editor, view }) {
                         "margin:0 0 12px;overflow-wrap:anywhere;color:var(--zam-text-muted,#777)",
                         name,
                     ),
-                    make(
-                        "p",
-                        "margin:0 0 10px",
-                        t("noticeLocal", { host: editor.host }),
-                    ),
+                    make("p", "margin:0 0 10px", t("noticeLocal")),
                 );
                 const warning = (text) =>
                     box.append(
@@ -153,7 +174,10 @@ export function askToOpen(zam, { name, editor, view }) {
                             text,
                         ),
                     );
-                warning(t("noticeServer", { host: editor.host }));
+                if (!downloaded)
+                    box.append(
+                        make("p", "margin:0 0 10px", t("noticeDownload")),
+                    );
                 box.append(make("p", "margin:0 0 10px", t("noticeBeta")));
                 if (OPEN_DOCUMENT.test(name)) warning(t("noticeOdf"));
                 const ext = name.split(".").pop().toLowerCase();
@@ -188,13 +212,13 @@ export function askToOpen(zam, { name, editor, view }) {
 }
 
 /** What is shown while the editor downloads and opens the document. */
-function loadingPanel(host, reveal) {
+function loadingPanel(reveal) {
     const el = make(
         "div",
         "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--zam-bg,#fff)",
     );
     el.setAttribute("role", "status");
-    const step = make("div", "font-weight:600", t("connecting", { host }));
+    const step = make("div", "font-weight:600", t("downloading"));
     const track = make(
         "div",
         "width:16rem;max-width:100%;height:6px;border-radius:3px;overflow:hidden;background:var(--zam-bg-tertiary,#e9eaee)",
@@ -229,7 +253,6 @@ function loadingPanel(host, reveal) {
     }, 1000);
     return {
         el,
-        opening: () => (step.textContent = t("downloading")),
         remove() {
             clearInterval(clock);
             el.remove();
@@ -240,27 +263,29 @@ function loadingPanel(host, reveal) {
 /** Full-screen editor. Returns a function that closes it, or false if the user has to confirm. */
 export function openEditor(
     zam,
-    { roomId, name, blob, editor, readonly = false, onEdit, onClosed },
+    { roomId, name, blob, readonly = false, onEdit, onClosed },
 ) {
+    const type = name.split(".").pop().toLowerCase();
+    const files = library(zam);
     let open = true,
-        ready = false,
         dirty = false,
         warned = false,
         pending = null;
-    let overlay, frame, root, status, save, closeButton, timer, poll, loading;
+    let overlay, frame, root, status, save, closeButton, timer, loading;
     let opened = false;
 
-    const tell = (type, payload = {}) =>
-        frame.contentWindow?.postMessage(
-            { id: type, type, payload },
-            editor.origin,
+    // The frame's origin is "null", which postMessage cannot name.
+    const tell = (message, transfer = []) =>
+        frame?.contentWindow?.postMessage(
+            { zamEditor: 1, ...message },
+            "*",
+            transfer,
         );
 
     const close = () => {
         if (!open) return;
         open = false;
         clearTimeout(timer);
-        clearInterval(poll);
         loading?.remove();
         pending?.reject(new Error("closed"));
         window.removeEventListener("message", onMessage);
@@ -300,52 +325,111 @@ export function openEditor(
         status.style.display = "";
     };
 
+    const start = () => {
+        const boot = {
+            dir: `web-apps/apps/${appOf(type)}/main/`,
+        };
+        const script = (code) =>
+            "<script>" +
+            code.replaceAll("</script", "<\\/script") +
+            "</" +
+            "script>";
+        frame.contentWindow.postMessage(
+            {
+                type: "zam-widget-runner-load",
+                html:
+                    "<!doctype html><html><head>" +
+                    script("window.__boot=" + JSON.stringify(boot)) +
+                    script(FRAME) +
+                    "</head><body></body></html>",
+                storage: {},
+            },
+            "*",
+        );
+    };
+    const small = () =>
+        Math.min(window.innerWidth, window.innerHeight) <= 600 &&
+        (window.innerWidth <= 600 || matchMedia("(pointer: coarse)").matches);
+
+    async function openDocument() {
+        const data = await blob.arrayBuffer();
+        tell(
+            {
+                type: "open",
+                name,
+                fileType: type,
+                readonly,
+                small: small(),
+                data,
+                config: {
+                    mode: readonly ? "view" : "edit",
+                    lang: language(),
+                    coEditing: { mode: "fast", change: false },
+                    user: { id: "me", name: " " },
+                    customization: {
+                        help: false,
+                        about: true,
+                        feedback: false,
+                        macros: false,
+                        plugins: false,
+                        hideRightMenu: true,
+                        ...(small() ? { compactHeader: true, zoom: -2 } : {}),
+                        features: {
+                            featuresTips: false,
+                            spellcheck: { mode: false, change: false },
+                        },
+                        anonymous: { request: false, label: " " },
+                    },
+                },
+            },
+            [data],
+        );
+    }
+
     async function onMessage(e) {
-        // Only our own frame, and only while it is still on the editor's origin.
-        if (
-            !frame ||
-            e.source !== frame.contentWindow ||
-            e.origin !== editor.origin
-        )
-            return;
-        const { type, payload = {} } = e.data || {};
-        // "ready" is not sent in every language (the page can finish loading
-        // before it listens), so the answer to our question counts too.
-        if (
-            (type === "document:ready" || type === "document:state") &&
-            !ready
-        ) {
-            ready = true;
-            clearInterval(poll);
-            loading.opening();
-            const buffer = await blob.arrayBuffer();
-            if (open)
-                tell("document:open-buffer", {
-                    fileName: name,
-                    buffer,
-                    readonly,
-                });
-        } else if (type === "document:opened") {
-            clearTimeout(timer);
-            opened = true;
-            loading.remove();
-            status.style.display = "none";
-            if (!readonly) {
-                save.disabled = false;
-                save.style.opacity = "1";
+        if (!frame || e.source !== frame.contentWindow) return;
+        const d = e.data;
+        if (d?.type === "zam-widget-runner-ready") return start();
+        if (typeof d === "string") {
+            // The editor's own messages.
+            let event;
+            try {
+                event = JSON.parse(d);
+            } catch {
+                return;
             }
-        } else if (type === "document:dirty-changed") {
-            dirty = !!payload.dirty;
-        } else if (type === "document:save-requested") {
-            // The editor's own Save: ask here before anything reaches the room.
-            tell("document:save-status", { status: "pending" });
-            if (!readonly && !armed && !save.disabled) send();
-        } else if (type === "document:saved") {
-            pending?.resolve(payload.file);
-        } else if (type === "document:error") {
-            if (pending) pending.reject(new Error(payload.message));
-            else if (!opened) fail(payload.message);
+            if (event.event === "onAppReady") await openDocument();
+            else if (event.event === "onDocumentReady") {
+                clearTimeout(timer);
+                opened = true;
+                loading.remove();
+                status.style.display = "none";
+                if (!readonly) {
+                    save.disabled = false;
+                    save.style.opacity = "1";
+                }
+            } else if (event.event === "onDocumentStateChange")
+                dirty = !!event.data && !readonly;
+            else if (event.event === "onError" && !opened)
+                fail(event.data?.errorDescription);
+            return;
         }
+        if (d?.zamEditor !== 1) return;
+        if (d.type === "get") {
+            let data = null;
+            try {
+                data = await files.file(String(d.path));
+            } catch (error) {
+                if (!opened) fail(String(error?.message || error));
+            }
+            if (open)
+                tell({ type: "file", path: d.path, data }, data ? [data] : []);
+        } else if (d.type === "save-requested") {
+            // The editor's own Save: ask here before anything reaches the room.
+            if (!readonly && !armed && !save.disabled) send();
+        } else if (d.type === "saved")
+            pending?.resolve({ name: String(d.name), data: d.data });
+        else if (d.type === "save-error") pending?.reject(new Error(d.text));
     }
 
     /** The edited file, from the editor. */
@@ -361,7 +445,7 @@ export function openEditor(
                 fn(value);
             };
             pending = { resolve: settle(resolve), reject: settle(reject) };
-            tell("document:save");
+            tell({ type: "save", fileType: SAVED_AS[type] || type });
         });
 
     let armed = false;
@@ -386,15 +470,12 @@ export function openEditor(
         save.textContent = t("sending");
         try {
             const result = await exported();
-            const type = String(result?.name || name)
-                .split(".")
-                .pop()
-                .toLowerCase();
-            const file = name.replace(/\.[^.]+$/, "") + "." + type;
-            const mime = MIME[type] || "application/octet-stream";
+            const saved = SAVED_AS[type] || type;
+            const file = name.replace(/\.[^.]+$/, "") + "." + saved;
+            const mime = MIME[saved] || "application/octet-stream";
             await zam.matrix.sendMedia(
                 roomId,
-                new Blob([await result.arrayBuffer()], { type: mime }),
+                new Blob([result.data], { type: mime }),
                 { name: file, type: mime, msgtype: "m.file" },
             );
             dirty = false;
@@ -466,45 +547,49 @@ export function openEditor(
                 "iframe",
                 "flex:1;min-width:0;width:100%;height:100%;border:0;background:var(--zam-bg,#fff)",
             );
-            // It may run its own scripts, but not move Zam's window elsewhere.
+            // Without allow-same-origin: the page cannot reach Zam's, or its storage.
             frame.setAttribute(
                 "sandbox",
-                "allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads",
+                "allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads",
             );
             frame.setAttribute(
                 "allow",
                 "clipboard-read; clipboard-write; fullscreen",
             );
             frame.title = name;
+            // The editor reads these from its address, as from its own API.
             const query = new URLSearchParams({
-                embed: "1",
-                embedSave: "1",
-                locale: (document.documentElement.lang || "en").slice(0, 2),
-                // Read by editor/zam-theme.js on the server.
-                zamtheme: "light",
+                _dc: "0",
+                lang: language(),
+                customer: "ONLYOFFICE",
+                frameEditorId: "zam",
+                parentOrigin: location.origin,
+                fileType: type,
             });
-            if (/^https?:$/.test(location.protocol))
-                query.set("embedOrigin", location.origin);
+            if (type === "pdf") query.set("isForm", "false");
+            if (readonly)
+                query.set("mode", type === "pdf" ? "fillforms" : "view");
+            if (small()) query.set("compact", "true");
             const area = make(
                 "div",
                 "position:relative;display:flex;flex:1;min-height:0",
             );
-            loading = loadingPanel(editor.host, () => loading.remove());
+            loading = loadingPanel(() => loading.remove());
             area.append(frame, loading.el);
             root.append(bar, status, area);
             el.append(root);
             // The theme is read from the bar, which needs to be on screen.
-            query.set("zamtheme", isDark(bar) ? "dark" : "light");
-            frame.src = `${editor.base}/editor?${query}`;
+            query.set("uitheme", isDark(bar) ? "theme-night" : "theme-white");
+            frame.src = "/widget-runner.html?" + query;
             window.visualViewport?.addEventListener("resize", onViewport);
             window.visualViewport?.addEventListener("scroll", onViewport);
             return () => root.remove();
         },
     });
-    poll = setInterval(() => tell("document:get-state"), 1000);
-    timer = setTimeout(() => {
-        clearInterval(poll);
-        fail(editor.host);
-    }, 90_000);
+    for (const asset of packsFor(type))
+        files
+            .load(asset)
+            .catch((e) => open && !opened && fail(String(e?.message || e)));
+    timer = setTimeout(() => fail("timeout"), 300_000);
     return tryClose;
 }

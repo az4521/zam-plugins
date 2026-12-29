@@ -15,6 +15,16 @@
   Includes **pako** (https://github.com/nodeca/pako), Copyright 2014-2017
   Vitaly Puzrin and Andrei Tuputcyn: MIT and Zlib.
 
+`editor/`, and the code in `main.js` that runs in the editor's page
+(`src/docspreview/editor` in https://github.com/az4521/zam-plugins):
+
+- **ONLYOFFICE** editors 9.3.0 (https://github.com/ONLYOFFICE/sdkjs,
+  https://github.com/ONLYOFFICE/web-apps), Copyright Ascensio System SIA, and
+  **ranuts/document** (https://github.com/ranuts/document, commit f9ffc10a):
+  AGPL-3.0, in `editor/LICENSE`, with the notices in `editor/NOTICE`. The
+  fonts in `editor/fonts` come with them, under the open licences listed in
+  `editor/FONTS.md`.
+
 ## MIT
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -7,9 +7,10 @@
 //   pnpm build:docspreview
 
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import {
     copyFileSync,
-    mkdirSync,
+    readdirSync,
     readFileSync,
     rmSync,
     writeFileSync,
@@ -23,23 +24,49 @@ const root = join(here, "..", "..");
 const PLUGIN = {
     id: "es.victorewik.docspreview",
     name: "Documents preview",
-    version: "1.0.0",
+    version: "1.1.0",
     description:
         "Cards and preview for PDF, Office, LibreOffice, and text files.",
     author: "victorewik",
 };
-/** The --zam-* theme variables; the APIs used are older. */
-const MIN_APP_VERSION = "1.65.1";
+/** widget-runner.html, the page the editor runs in. */
+const MIN_APP_VERSION = "1.69.10";
 const out = join(root, "plugins", PLUGIN.id);
 
 const writeJson = (path, value, indent) =>
     writeFileSync(path, JSON.stringify(value, null, indent) + "\n");
 
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
+// editor/ is written by editor/pack.mjs and stays as it is.
+for (const name of readdirSync(out))
+    if (name !== "editor") rmSync(join(out, name), { recursive: true });
+
+// The script for the editor's frame goes into main.js as text.
+const frame = await build({
+    entryPoints: [join(here, "editor/frame/index.js")],
+    bundle: true,
+    minify: true,
+    write: false,
+    format: "iife",
+    target: "es2022",
+    logLevel: "warning",
+});
+const editorFrame = {
+    name: "editor-frame",
+    setup(b) {
+        b.onResolve({ filter: /^editor-frame$/ }, (args) => ({
+            path: args.path,
+            namespace: "editor-frame",
+        }));
+        b.onLoad({ filter: /.*/, namespace: "editor-frame" }, () => ({
+            contents: frame.outputFiles[0].text,
+            loader: "text",
+        }));
+    },
+};
 
 await build({
     entryPoints: [join(here, "src/main.js")],
+    plugins: [editorFrame],
     outfile: join(out, "main.js"),
     bundle: true,
     minify: true,
@@ -51,6 +78,18 @@ await build({
 });
 for (const file of ["README.md", "LICENSES.md"])
     copyFileSync(join(here, file), join(out, file));
+for (const file of ["LICENSE", "NOTICE", "FONTS.md"])
+    copyFileSync(join(here, "editor/vendor", file), join(out, "editor", file));
+
+const assets = readdirSync(join(out, "editor"), { recursive: true })
+    .map((file) => "editor/" + file.replaceAll("\\", "/"))
+    .filter((file) => file.endsWith(".gz"))
+    .sort()
+    .map((path) => {
+        const bytes = readFileSync(join(out, path));
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        return { path, size: bytes.length, sha256 };
+    });
 
 writeJson(
     join(out, "manifest.json"),
@@ -59,16 +98,7 @@ writeJson(
         entry: "main.js",
         minAppVersion: MIN_APP_VERSION,
         capabilities: ["ui", "messages:read", "messages:send", "rooms:read"],
-        settings: [
-            {
-                key: "webEditor",
-                type: "text",
-                label: "Web editor address",
-                description:
-                    "Whoever runs this server can see the documents you open in the editor unencrypted, even from encrypted rooms. Only use one you trust. There is no default: leave empty for no editor, unless your Zam sets one (write off to hide it).",
-                placeholder: "https://editor.example.org",
-            },
-        ],
+        assets,
     },
     2,
 );
@@ -82,4 +112,6 @@ if (position >= 0) index.plugins[position] = entry;
 else index.plugins.push(entry);
 writeJson(indexPath, index, 4);
 
-console.log(`Built ${PLUGIN.id} ${PLUGIN.version} (min app ${MIN_APP_VERSION})`);
+console.log(
+    `Built ${PLUGIN.id} ${PLUGIN.version} (min app ${MIN_APP_VERSION})`,
+);

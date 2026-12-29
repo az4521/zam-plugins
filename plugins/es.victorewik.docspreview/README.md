@@ -26,11 +26,14 @@ The interface follows the language picked in Zam, and falls back to English.
 
 ## Editing documents
 
-This is off until you set a web editor address (see below). Then a pencil
-button, **Open editor**, opens the file in
-[ranuts/document](https://github.com/ranuts/document) (the ONLYOFFICE editors
-running in your browser). Before anything is loaded, a notice says which server
-the editor comes from, that it can see your document, and that it is experimental.
+The pencil button, **Open editor**, opens the file in the
+[ONLYOFFICE](https://www.onlyoffice.com/) editors, in the build by
+[ranuts/document](https://github.com/ranuts/document) that converts files in the
+browser. They come with the plugin and run on your device: the document is not
+uploaded, and the page the editor runs in cannot use the network.
+
+The editor is downloaded the first time, about 25 MB plus the fonts the document
+needs, and kept on the device. It needs Zam 1.69.10 or newer.
 
 | Kind | Editor | Saved as |
 | --- | --- | --- |
@@ -42,20 +45,13 @@ the editor comes from, that it can see your document, and that it is experimenta
 Text, code and `.csv` files keep the plugin's own editor. "Save and send", then
 "Send to chat", posts the edited copy as a new file.
 
-With an editor set, presentations open in it read only, because the quick preview misses
+Presentations open in the editor read only, because the quick preview misses
 most of a slide. "Quick view" still shows that preview.
 
 Known limits: the converter in the browser fails with some OpenDocument and old
 Office files; in a spreadsheet, press Enter before sending or the cell being
 typed is left out.
+The largest Chinese, Japanese and Korean fonts are left out, and a similar font
+is shown instead. There is no spell checking, and no macros or editor plugins.
 
-**Whatever server you use can see your documents unencrypted**, including files
-from encrypted rooms: the page it serves is handed the decrypted document. The
-editor is meant to work in your browser without uploading it, but the plugin
-cannot enforce that. Only use a server you trust, or host your own.
-
-There is no default server. Set the address in the plugin settings (`off` hides
-an editor set by your Zam), or set it for everyone using a Zam
-with `"docs_web_editor": { "url": "https://editor.example.org" }` in its
-`config.json`.
-[Host your own](https://github.com/az4521/zam-plugins/tree/main/src/docspreview/editor).
+How the editor is packed: [editor/README.md](https://github.com/az4521/zam-plugins/tree/main/src/docspreview/editor).

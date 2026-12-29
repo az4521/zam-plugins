@@ -8,6 +8,7 @@
     "build:dpdfnet": "node src/dpdfnet/build.mjs",
     "build:whisper": "node src/whisper/build.mjs",
     "build:docspreview": "node src/docspreview/build.mjs",
+    "pack:docspreview-editor": "node src/docspreview/editor/pack.mjs",
     "build:teto": "node src/teto-tts/build.mjs",
     "build:video-compressor": "node src/video-compressor/build.mjs",
     "build:widgets": "node scripts/build-widgets.mjs",

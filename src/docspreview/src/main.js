@@ -5,7 +5,7 @@ import JSZip from "jszip";
 import { odtPage } from "./odt.js";
 import { flow, sheetsOf } from "./pages.js";
 import { t } from "./strings.js";
-import { EDITABLE, SLIDES, askToOpen, findEditor, forgetEditors, openEditor, PRIMARY } from "./editor.js";
+import { EDITABLE, SLIDES, askToOpen, editorAvailable, editorDownloaded, openEditor, PRIMARY } from "./editor.js";
 import { checkZip } from "./zip.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
@@ -665,10 +665,10 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     return code;
 }
 
-let accepted = null; // the editor whose notice has been accepted since the app started
+let accepted = false; // the notice has been accepted since the app started
 
 /** The web editor, full screen. Read only, it is the viewer for presentations. */
-async function openInEditor(zam, roomId, eventId, editor, readonly) {
+async function openInEditor(zam, roomId, eventId, readonly) {
     try {
         const name = nameOf(zam.matrix.getEvent(roomId, eventId));
         const { blob } = await getMedia(zam, roomId, eventId);
@@ -677,9 +677,8 @@ async function openInEditor(zam, roomId, eventId, editor, readonly) {
             roomId,
             name,
             blob,
-            editor,
             readonly,
-            onEdit: () => openInEditor(zam, roomId, eventId, editor, false),
+            onEdit: () => openInEditor(zam, roomId, eventId, false),
             onClosed: () => (closeCurrent = null),
         });
     } catch (e) {
@@ -690,13 +689,12 @@ async function openInEditor(zam, roomId, eventId, editor, readonly) {
 /** Presentations open in the editor, where the slides look right; the rest in the viewer. */
 async function openDocument(zam, roomId, eventId) {
     const info = fileInfo(zam, roomId, eventId);
-    const editor = info && SLIDES.test(info.name) && !(info.size > MAX_BYTES) ? await findEditor(zam) : null;
-    if (!editor) return openViewer(zam, roomId, eventId);
-    const answer = accepted === editor.base ? "go" : await askToOpen(zam, { name: info.name, editor, view: true });
+    if (!info || !SLIDES.test(info.name) || info.size > MAX_BYTES || !editorAvailable(zam)) return openViewer(zam, roomId, eventId);
+    const answer = accepted ? "go" : await askToOpen(zam, { name: info.name, downloaded: await editorDownloaded(zam, info.name), view: true });
     if (answer === "other") return openViewer(zam, roomId, eventId);
     if (answer !== "go") return;
-    accepted = editor.base;
-    await openInEditor(zam, roomId, eventId, editor, true);
+    accepted = true;
+    await openInEditor(zam, roomId, eventId, true);
 }
 
 function openViewer(zam, roomId, eventId) {
@@ -834,24 +832,13 @@ function openViewer(zam, roomId, eventId) {
             const percent = button("100%", t("resetZoom"), () => setZoom(1));
             if (window.innerWidth < 430) percent.style.display = "none"; // leaves room for the file name
             button(icon("plus"), t("zoomIn"), () => setZoom(zoom + 0.25));
-            // The pencil shows up only when this account has an editor to use.
-            if (EDITABLE.test(name)) {
-                let editor = null;
-                const pencil = button(icon("edit"), t("edit"), async () => {
-                    const answer = await askToOpen(zam, { name, editor });
+            if (EDITABLE.test(name) && editorAvailable(zam)) {
+                button(icon("edit"), t("edit"), async () => {
+                    const answer = await askToOpen(zam, { name, downloaded: await editorDownloaded(zam, name) });
                     if (answer !== "go" || !open || !tryClose()) return;
-                    accepted = editor.base;
-                    await openInEditor(zam, roomId, eventId, editor, false);
+                    accepted = true;
+                    await openInEditor(zam, roomId, eventId, false);
                 });
-                pencil.style.display = "none";
-                Promise.resolve()
-                    .then(() => findEditor(zam))
-                    .then((found) => {
-                        if (!found) return;
-                        editor = found;
-                        pencil.style.display = "flex";
-                    })
-                    .catch(() => {});
             }
             button(icon("jump"), t("goToMessage"), () => {
                 if (tryClose()) zam.navigation.openRoom(roomId, { eventId });
@@ -983,7 +970,6 @@ function openViewer(zam, roomId, eventId) {
 }
 
 export function onload(zam) {
-    forgetEditors();
     zam.messages.addAction({
         id: "vista-previa",
         label: t("preview"),
@@ -999,5 +985,5 @@ export function onunload() {
     closeCurrent?.();
     closeCurrent = null;
     cache.clear();
-    accepted = null;
+    accepted = false;
 }

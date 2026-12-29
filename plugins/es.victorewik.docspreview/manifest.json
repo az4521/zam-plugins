@@ -1,24 +1,1042 @@
 {
   "id": "es.victorewik.docspreview",
   "name": "Documents preview",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Cards and preview for PDF, Office, LibreOffice, and text files.",
   "author": "victorewik",
   "entry": "main.js",
-  "minAppVersion": "1.65.1",
+  "minAppVersion": "1.69.10",
   "capabilities": [
     "ui",
     "messages:read",
     "messages:send",
     "rooms:read"
   ],
-  "settings": [
+  "assets": [
     {
-      "key": "webEditor",
-      "type": "text",
-      "label": "Web editor address",
-      "description": "Whoever runs this server can see the documents you open in the editor unencrypted, even from encrypted rooms. Only use one you trust. There is no default: leave empty for no editor, unless your Zam sets one (write off to hide it).",
-      "placeholder": "https://editor.example.org"
+      "path": "editor/cell.gz",
+      "size": 7058666,
+      "sha256": "d7f1e64aafb13236a7ef61beb8ae4f752bf2c06b448edaf072bdc5ec3465ecb0"
+    },
+    {
+      "path": "editor/common.gz",
+      "size": 15325878,
+      "sha256": "7ff0d8e0325c26ca15553eb06e28f3e73c6b0d340a9a8108c6a7784c7aa38214"
+    },
+    {
+      "path": "editor/fonts/050.gz",
+      "size": 359337,
+      "sha256": "92d972428b994b0d6476ccaa2ee05ef8b0db6ec1e979742bc3a57a7024c1ac03"
+    },
+    {
+      "path": "editor/fonts/051.gz",
+      "size": 203214,
+      "sha256": "8fceadd2d4a080333e5f2ee4e205dd9d2ccc65a78d035c87795c07a0636d355b"
+    },
+    {
+      "path": "editor/fonts/052.gz",
+      "size": 154248,
+      "sha256": "41956aa15a08e5c21bd6000517a46209f7f57b72e28453fbb919cc3d42fa5927"
+    },
+    {
+      "path": "editor/fonts/053.gz",
+      "size": 153122,
+      "sha256": "64e60396205ea33117b7182ebf5a8a6779ace8e29b1a36c88fa440541cc0472b"
+    },
+    {
+      "path": "editor/fonts/054.gz",
+      "size": 198730,
+      "sha256": "8f9871d18c883ea200031dfb07dcd7536523bda1931bcb7e62d8df5e23faa318"
+    },
+    {
+      "path": "editor/fonts/055.gz",
+      "size": 175898,
+      "sha256": "fcccee6443bdeb373ea19d07c871c132a1b0fbf55748e9b627ee2ec55feb7073"
+    },
+    {
+      "path": "editor/fonts/056.gz",
+      "size": 168147,
+      "sha256": "a65c01f17afb0dffca83d6469c807ab3f0b24a677bbe198e9fdbe3bbc2d01087"
+    },
+    {
+      "path": "editor/fonts/057.gz",
+      "size": 165868,
+      "sha256": "b30138c79bda03b5551fdb13ad5076c66973b04232653e8e04143dd7fa56b0a5"
+    },
+    {
+      "path": "editor/fonts/058.gz",
+      "size": 180624,
+      "sha256": "e8001868fab60ec9c72d9c7408a29a540a3576a1daa56335d87e94d00f60c3e6"
+    },
+    {
+      "path": "editor/fonts/059.gz",
+      "size": 214789,
+      "sha256": "403571fb0382fe4fe238239010710211a2e5429774b7add480ab5345b6ae9125"
+    },
+    {
+      "path": "editor/fonts/060.gz",
+      "size": 216556,
+      "sha256": "a76ef7ef0701668de07c15af6b6c6501e66ca5b35bdd9d5a669948c6284d3922"
+    },
+    {
+      "path": "editor/fonts/061.gz",
+      "size": 219909,
+      "sha256": "1f31cc9a771c9c79211abc34d9ac3ec100d07009248d0614845545b6a77b855b"
+    },
+    {
+      "path": "editor/fonts/062.gz",
+      "size": 213395,
+      "sha256": "375b90137b60454b8c3be82598cacc3718d40eb3583c3f86317911f73c0dccb9"
+    },
+    {
+      "path": "editor/fonts/063.gz",
+      "size": 65745,
+      "sha256": "3bac3cffe75b18219b06e4931a412c5c1adab9349a3e496175603e6ec43a576a"
+    },
+    {
+      "path": "editor/fonts/064.gz",
+      "size": 76164,
+      "sha256": "286d248d9c8d9445019e3b5a342fe0b5010a7f473448b5ba116de8d0f099e9f9"
+    },
+    {
+      "path": "editor/fonts/065.gz",
+      "size": 77773,
+      "sha256": "dd14f56e269096f199f84fbb4565612f013840a4af5274fd5488efcb54a25dbb"
+    },
+    {
+      "path": "editor/fonts/066.gz",
+      "size": 67238,
+      "sha256": "44c14260f5dab503eda64579f4a8803602a964109e9709e648367e6e3ca2c8ae"
+    },
+    {
+      "path": "editor/fonts/067.gz",
+      "size": 204040,
+      "sha256": "2057cc8dba255f3018ff2ff391c22af83ceb79817411757b65c9052b9a10e8b2"
+    },
+    {
+      "path": "editor/fonts/068.gz",
+      "size": 214189,
+      "sha256": "6c1469cb3d4d386d4d8729cd1b6fa416bc05842e7931e19cdbcbf4f9d1aeb228"
+    },
+    {
+      "path": "editor/fonts/069.gz",
+      "size": 212700,
+      "sha256": "b605e8fa4815fb3f0739f5142ac8f62aa3ff346b7365c2db3124123dfb7cdf14"
+    },
+    {
+      "path": "editor/fonts/070.gz",
+      "size": 214161,
+      "sha256": "6097ba307c563a454a3a98ec24082adef7b836c6a4a3b1d62a7a56be4c506a9a"
+    },
+    {
+      "path": "editor/fonts/100.gz",
+      "size": 3496,
+      "sha256": "9317b8d1aefb51f7e9e8d34efadf956ae0312fa4cd03a2632ef1cba4265c217e"
+    },
+    {
+      "path": "editor/fonts/101.gz",
+      "size": 265921,
+      "sha256": "b3bd501b3ab3aa9e3745fb414cb57ed7ac96ef4f35447d5e41a52efa389cd830"
+    },
+    {
+      "path": "editor/fonts/102.gz",
+      "size": 1520156,
+      "sha256": "4f76a8fc74697bd7ec642abd62f72ec4bad0d0c4740089abb5a5db83bf490fe1"
+    },
+    {
+      "path": "editor/fonts/104.gz",
+      "size": 460722,
+      "sha256": "fc956dba06d35b344eff52d089f875a11ac3220c109ba28456513b9030ae223e"
+    },
+    {
+      "path": "editor/fonts/105.gz",
+      "size": 27898,
+      "sha256": "6e1f5deb9d79cd653762acb3fa3716f0ed7acf0beec3802f56726a5658fd2dee"
+    },
+    {
+      "path": "editor/fonts/106.gz",
+      "size": 29002,
+      "sha256": "2d42cd5573b953cf1d8faa294ebc8bfbe6ed2dc997e7afbbca5281b10b41725b"
+    },
+    {
+      "path": "editor/fonts/107.gz",
+      "size": 29292,
+      "sha256": "7e3adced8cf99aa3f08ccdeb5aaf1e71f6895aae1375dd4b3e290c9deae13623"
+    },
+    {
+      "path": "editor/fonts/108.gz",
+      "size": 28209,
+      "sha256": "b16399c273800be39e5af7e531ae020a8f83c6bd94c27bd80d42c9e7c8e4df35"
+    },
+    {
+      "path": "editor/fonts/109.gz",
+      "size": 283886,
+      "sha256": "a07b68c85eb5f5065d0af78ac12779c1a6c138b1a15ad592b69f53b6de4c5f53"
+    },
+    {
+      "path": "editor/fonts/110.gz",
+      "size": 326456,
+      "sha256": "106a97df2a5a1395e51e054669fbabb87eaeaa9bc116c77a54062d469b8a8296"
+    },
+    {
+      "path": "editor/fonts/111.gz",
+      "size": 286202,
+      "sha256": "833183833d15f1c65d9d7e11518dcef18133e9b1174e28c283fc57fe2fe2cc17"
+    },
+    {
+      "path": "editor/fonts/112.gz",
+      "size": 272455,
+      "sha256": "e45049445aa566f46aa452b21a92c590dfaca0eb6ff9722089420a1d0dbaf36b"
+    },
+    {
+      "path": "editor/fonts/113.gz",
+      "size": 270618,
+      "sha256": "3247ecd0c6077ffacfa68d0e7af4276b56933cdcb2c55954b2e0121e1130151d"
+    },
+    {
+      "path": "editor/fonts/114.gz",
+      "size": 334906,
+      "sha256": "60fd011929e7b2daaa2e7e4465552b100f84cd148a485ee2578af334ed70f7be"
+    },
+    {
+      "path": "editor/fonts/115.gz",
+      "size": 174766,
+      "sha256": "dac4ea57e79f7ae56d2e69bf6be4221eb847e7e4e98baeebd38b06b11b6ec236"
+    },
+    {
+      "path": "editor/fonts/116.gz",
+      "size": 331604,
+      "sha256": "1fece2a068d90adcd9112d383b3e72b09f18f169e1fdc24c0b009807432f7f80"
+    },
+    {
+      "path": "editor/fonts/117.gz",
+      "size": 386290,
+      "sha256": "a02dbc349381b3ad7038a3910e9a79513416bf9ae5ad690d707d97a040d9613d"
+    },
+    {
+      "path": "editor/fonts/118.gz",
+      "size": 333074,
+      "sha256": "77e817cffdfeaddbcf2ccba640d67a52bfaf0749c28f4028964832f61cb9ec25"
+    },
+    {
+      "path": "editor/fonts/119.gz",
+      "size": 319718,
+      "sha256": "981d04bd0a694728fda7da9278477d750ea63b2962da7b38d908f77a21156d03"
+    },
+    {
+      "path": "editor/fonts/120.gz",
+      "size": 313854,
+      "sha256": "35dd73f92806183fbf80f20caa5363233c31c3d6ce522e146051cb6d57c4a2de"
+    },
+    {
+      "path": "editor/fonts/121.gz",
+      "size": 338961,
+      "sha256": "c1165535dd836583312cdf3696b6b16fd87c3ac0b90fd2461769d2834f51159e"
+    },
+    {
+      "path": "editor/fonts/122.gz",
+      "size": 204480,
+      "sha256": "ce236b565caa738bbda2c00dd685c7a136310f6f33287e50a918af69e655e3e9"
+    },
+    {
+      "path": "editor/fonts/123.gz",
+      "size": 199905,
+      "sha256": "49f8ebebc51c470cca6e16417f4391741290c7273651b79028540d98fc935fe0"
+    },
+    {
+      "path": "editor/fonts/124.gz",
+      "size": 198594,
+      "sha256": "68ff597e3866ab14bb5019ca21c6e19af7f64b1e19fb51932e25d8c30fea9a2c"
+    },
+    {
+      "path": "editor/fonts/125.gz",
+      "size": 215466,
+      "sha256": "dc50fe92ff26f40169d9122c7e3569cd8d74f8028227b205ec6a22ea38dd1af3"
+    },
+    {
+      "path": "editor/fonts/126.gz",
+      "size": 182532,
+      "sha256": "d9655f1759b8d690477ca29aeece05cafc3ed278a7714de99834696e4c1b9f53"
+    },
+    {
+      "path": "editor/fonts/127.gz",
+      "size": 201889,
+      "sha256": "663ce2f2fd0b44e0f227ee8af0e802a163cdee2053fe705cfb7ae670fd797ea0"
+    },
+    {
+      "path": "editor/fonts/128.gz",
+      "size": 200975,
+      "sha256": "70c1825a3c87cf0bbac63dc5921d895fbfa0372284d3b427fd626f22517a05bc"
+    },
+    {
+      "path": "editor/fonts/129.gz",
+      "size": 194171,
+      "sha256": "cc19352979f47e922a64850dab713c7f710a834f6d3b1adcee602277bb6a8843"
+    },
+    {
+      "path": "editor/fonts/131.gz",
+      "size": 62398,
+      "sha256": "cf71e57f176df254ea63b1434ca1aa8d0d8ed006530fddeff99e9aa07c5b394c"
+    },
+    {
+      "path": "editor/fonts/132.gz",
+      "size": 65567,
+      "sha256": "e7eae993b763f99ac7d96af2bc5bb93d1d3c130bbc288c0a21523a57d29235ec"
+    },
+    {
+      "path": "editor/fonts/133.gz",
+      "size": 63139,
+      "sha256": "1bdd47e3d95ca6e8fe43d6993121d8be61d131288b640c61dcd228c93da11009"
+    },
+    {
+      "path": "editor/fonts/134.gz",
+      "size": 49609,
+      "sha256": "e0aca890e97630d5d5f6df78ee3af6bb976164697be0d21637d323ba83671550"
+    },
+    {
+      "path": "editor/fonts/135.gz",
+      "size": 82426,
+      "sha256": "2858c08f4a2de96b0cae3fd73ced961cad8a07dcfa4853f79f4aa8f9c2140e87"
+    },
+    {
+      "path": "editor/fonts/136.gz",
+      "size": 38350,
+      "sha256": "22535f6b5dfecf5d428298a18ba2db485c494f9eab806a343bf262d0d5717ad0"
+    },
+    {
+      "path": "editor/fonts/137.gz",
+      "size": 47118,
+      "sha256": "1db1dba0c05cbf9b1ac4a03e450b2e51eb5d8d47c23c69c9df19ea81936e0c7e"
+    },
+    {
+      "path": "editor/fonts/138.gz",
+      "size": 41159,
+      "sha256": "eab1a68668e9ce3b9e2c92ef603df5a59763f4b5f8e76e64290ac1fb8f5ebe12"
+    },
+    {
+      "path": "editor/fonts/139.gz",
+      "size": 108481,
+      "sha256": "ef29d9f1231d41377c900f85d4b5bbd89716d65f1d4bded049336096f167d640"
+    },
+    {
+      "path": "editor/fonts/140.gz",
+      "size": 106855,
+      "sha256": "bf4638cff930cdc31479c72208ee7a8aefd26f9208822b446e92b1702ddf16e5"
+    },
+    {
+      "path": "editor/fonts/141.gz",
+      "size": 307298,
+      "sha256": "76716c84a88af00dbc5451cf103752878ea3ed987785549ac189aa23b73619e6"
+    },
+    {
+      "path": "editor/fonts/142.gz",
+      "size": 164802,
+      "sha256": "b2b158b2171d2b1dbfcb62d8e63a28e9bcb5e55912bd53c2c4260c2689cc935e"
+    },
+    {
+      "path": "editor/fonts/143.gz",
+      "size": 179283,
+      "sha256": "3b12317980b45b92d3a4b6fccded12aee84a87b673959d863c9303fbd1640dae"
+    },
+    {
+      "path": "editor/fonts/144.gz",
+      "size": 228571,
+      "sha256": "79b1c0ba784fa631d3c348aa2b72ef68585daa478c9917da7055390bb1b9d95c"
+    },
+    {
+      "path": "editor/fonts/145.gz",
+      "size": 815803,
+      "sha256": "97dc0ec00bd57ad3440938d827b917fcaa5c725ba51649fab5aa9192860b435b"
+    },
+    {
+      "path": "editor/fonts/146.gz",
+      "size": 241538,
+      "sha256": "6c176820d5f4f3c4b0b8b900d99c382d207b8d220edfbbad555c5da538bc57ea"
+    },
+    {
+      "path": "editor/fonts/147.gz",
+      "size": 201040,
+      "sha256": "2b4ec4d0b0b069e5f8584b4157ba6c7e1467b67dd2db34db553ffb3d98d1bedd"
+    },
+    {
+      "path": "editor/fonts/148.gz",
+      "size": 432338,
+      "sha256": "65edde29c13971fe1a99c53e4feafe5e42342815070bf49d2ff35e0964a427c3"
+    },
+    {
+      "path": "editor/fonts/149.gz",
+      "size": 1852273,
+      "sha256": "75a87d9c3c4074174d98d3e35bb3773ceb546268d5ef81336df7799df43e41dd"
+    },
+    {
+      "path": "editor/fonts/150.gz",
+      "size": 691435,
+      "sha256": "df0f6554982f3e1ae55efc9f5c17ed5d40ee7a9c652791593461b4c0333b7be0"
+    },
+    {
+      "path": "editor/fonts/151.gz",
+      "size": 361021,
+      "sha256": "f09c4af7d2c7128d6b561b0afd29dc065d047bb12f5bf829b177d720f3c0bee8"
+    },
+    {
+      "path": "editor/fonts/152.gz",
+      "size": 549406,
+      "sha256": "380731c9186fe0a782c31325f7deb9e04d57621f0fcf416a768507053c057627"
+    },
+    {
+      "path": "editor/fonts/153.gz",
+      "size": 29390,
+      "sha256": "1a8741aca25f6f5829a84f143c1fc3453ef8b0a1e4849ebe11398a6879d256e9"
+    },
+    {
+      "path": "editor/fonts/154.gz",
+      "size": 27999,
+      "sha256": "e8d7abbcdabdf16574e717253d88a7d2e55c173c2be5b48dcd8c0b2de6e50e4f"
+    },
+    {
+      "path": "editor/fonts/155.gz",
+      "size": 21332,
+      "sha256": "0f01e29d293e04de439045a4809da3857933d1831355164f2dbbe3887ff4fdb6"
+    },
+    {
+      "path": "editor/fonts/156.gz",
+      "size": 33667,
+      "sha256": "d9a18ad9dcc44745e9c02e63556494207a207246acdd5b409ee0fb9bb65f0ddb"
+    },
+    {
+      "path": "editor/fonts/157.gz",
+      "size": 18886,
+      "sha256": "2d2d456033e96a3c6248b8153d8d71db907b7a79826bb3bd56f1290323c250f7"
+    },
+    {
+      "path": "editor/fonts/158.gz",
+      "size": 15739,
+      "sha256": "f4e7b703235e3a4e9778d672858d26058a97378cee4da2d1180b51b33934bc09"
+    },
+    {
+      "path": "editor/fonts/159.gz",
+      "size": 25863,
+      "sha256": "7a13678671357958e8c501be95fc7fadcd336cf15c11ffbb9abb8225c7952961"
+    },
+    {
+      "path": "editor/fonts/160.gz",
+      "size": 27174,
+      "sha256": "1c61c36844ab04553577f42e7b57a476736a4402818230a7147cbc2a85d6b0ff"
+    },
+    {
+      "path": "editor/fonts/161.gz",
+      "size": 31892,
+      "sha256": "67868e8531ec5cd69b6e49cb3ceacf4e2416904d9b2a1960d310a686bbe59c9f"
+    },
+    {
+      "path": "editor/fonts/162.gz",
+      "size": 36964,
+      "sha256": "b537faa4715b17400fb36eac138cc91c8f337bd1d318439bcb87ce05ccc9292c"
+    },
+    {
+      "path": "editor/fonts/163.gz",
+      "size": 24303,
+      "sha256": "97d58009517dbe6db667ad36060835076c5fa674dd73f0e532aa0186286cc6e0"
+    },
+    {
+      "path": "editor/fonts/164.gz",
+      "size": 17653,
+      "sha256": "cbceb9fa7053d9c74efd785b9ba88146fa58b7ca8dfcba292e3334f37dce5a4d"
+    },
+    {
+      "path": "editor/fonts/165.gz",
+      "size": 40490,
+      "sha256": "e4aa217fb4730b97ee919c16515b7bc43053c96478e99a52cea072477f7f9197"
+    },
+    {
+      "path": "editor/fonts/166.gz",
+      "size": 18304,
+      "sha256": "3875858a65a9a8734f2543f0b3e91e4156e856d729066a5e675eb22e3f6edbd9"
+    },
+    {
+      "path": "editor/fonts/167.gz",
+      "size": 28992,
+      "sha256": "f1cd209d44caabde248dabb0b1368331d27f9ab5f53439c2ec673e5d2e86fc47"
+    },
+    {
+      "path": "editor/fonts/168.gz",
+      "size": 60175,
+      "sha256": "b158fc2c0e23a9a882e572ac8b91bc89a3eb55455417080107ffb02602d08343"
+    },
+    {
+      "path": "editor/fonts/169.gz",
+      "size": 76963,
+      "sha256": "8a10180cc493746213a8cd5f9da57035e6980ad12264222ac07e82f30ab043a2"
+    },
+    {
+      "path": "editor/fonts/170.gz",
+      "size": 66084,
+      "sha256": "36a423a194de969dd51fbe408d7c62cfb5c73722f8a55bd37d6855759d8e810b"
+    },
+    {
+      "path": "editor/fonts/171.gz",
+      "size": 66081,
+      "sha256": "f4caf4b845dbb2299a048e25056b375f610d4efcacd30c433805450489f8eaa7"
+    },
+    {
+      "path": "editor/fonts/172.gz",
+      "size": 79837,
+      "sha256": "76dcbf603dc2d62a9fb37c0f9c75379d61245fea89be8d22035b9f0735d4e0b0"
+    },
+    {
+      "path": "editor/fonts/173.gz",
+      "size": 29745,
+      "sha256": "0c588084c9835a1544b8129fcde12f3d8a749951c4b1a4256c1a5c7629d70cc9"
+    },
+    {
+      "path": "editor/fonts/174.gz",
+      "size": 49537,
+      "sha256": "aa984107f6e8393dcd80fd2c2dbd4e7333b0c5a5dda9415d0ac91139dd1cd226"
+    },
+    {
+      "path": "editor/fonts/175.gz",
+      "size": 26839,
+      "sha256": "37ea8d12261843cda893023ddc54ed7a6a77371a8ec73c5c6244a117a088bdff"
+    },
+    {
+      "path": "editor/fonts/176.gz",
+      "size": 46714,
+      "sha256": "10fa78081f616b2acbb2b71a7db2408104213aa909179f66a9a0e94d825bbd87"
+    },
+    {
+      "path": "editor/fonts/177.gz",
+      "size": 13436,
+      "sha256": "670fc8c91d786aba024bb73b5ec9996c52684a497e49fe4c88faf0ec5c2e263b"
+    },
+    {
+      "path": "editor/fonts/178.gz",
+      "size": 27593,
+      "sha256": "c5d8b3b758e820cd2bab07f3626a35b80f31369c445eeaeb24c06bd44cb52e1f"
+    },
+    {
+      "path": "editor/fonts/179.gz",
+      "size": 23070,
+      "sha256": "4f5d6abf5e0623b5bf63de1a7a26ef9b541b8c7aecef2a97bd2fb87ca5d68db4"
+    },
+    {
+      "path": "editor/fonts/180.gz",
+      "size": 129494,
+      "sha256": "9269f55ae6130197a2ed1b730028fb793441887de38c35472644d7915dba08c3"
+    },
+    {
+      "path": "editor/fonts/186.gz",
+      "size": 285239,
+      "sha256": "6817b71ed5d2641c804aae29fa3fbd62fa11d381aa32c65ff0ba5e66611e965f"
+    },
+    {
+      "path": "editor/fonts/187.gz",
+      "size": 284755,
+      "sha256": "51a70d5fa7bed51b9a23fae1168d92bf820aa975cce8499858224d0613007790"
+    },
+    {
+      "path": "editor/fonts/188.gz",
+      "size": 293067,
+      "sha256": "56f0672b6edf0e3ea45456f9c273e5c0004f8a523cbecb11e38f9ff6b5667653"
+    },
+    {
+      "path": "editor/fonts/189.gz",
+      "size": 119408,
+      "sha256": "d4875893e97b997ab69bafce0d074bdfdaf572b81ad65cfd2fc2979aeda25dde"
+    },
+    {
+      "path": "editor/fonts/190.gz",
+      "size": 125956,
+      "sha256": "ac48b4aa2030c2982d68205fe9daa32393a599d475a2874b22b72f71edea8c17"
+    },
+    {
+      "path": "editor/fonts/191.gz",
+      "size": 128389,
+      "sha256": "9a4575f179e5dc34234a56ad535067116ca2478feb93cde572efd26a6516828d"
+    },
+    {
+      "path": "editor/fonts/192.gz",
+      "size": 128589,
+      "sha256": "d09ade95ca1ccb662a71101491e3364139af1229108283eadccab32c0cf291f9"
+    },
+    {
+      "path": "editor/fonts/193.gz",
+      "size": 21137,
+      "sha256": "7abe60269bf7e20897a88e38c80ed4b9f00a99b4fbc021d2475a9de9fb321c36"
+    },
+    {
+      "path": "editor/fonts/194.gz",
+      "size": 132185,
+      "sha256": "8d52944e494bbdda7d58a01602940e369ba10be40e4fb749211e37619f2edc45"
+    },
+    {
+      "path": "editor/fonts/195.gz",
+      "size": 12918,
+      "sha256": "1bf08748b2c32e07d7754d5818b582b59f4bee7729241423a4980df0fc0a120f"
+    },
+    {
+      "path": "editor/fonts/196.gz",
+      "size": 145955,
+      "sha256": "147935f36bdc8837739872bf897ee7f6a98c84e68f0a07b5574708d204b8c011"
+    },
+    {
+      "path": "editor/fonts/197.gz",
+      "size": 13561,
+      "sha256": "d83461d47be412062a068bfe8403fca0c619006cc670fb0e4ef1f27a12c8a4f8"
+    },
+    {
+      "path": "editor/fonts/198.gz",
+      "size": 4806,
+      "sha256": "ae380389903222f2b850902e8e402b551f313f0d8483586a0bdc0f9658ac463b"
+    },
+    {
+      "path": "editor/fonts/199.gz",
+      "size": 24411,
+      "sha256": "8f0e57e6d421758872bf3948382257d8c37b60852c4a841fc19ad4b313ee58bd"
+    },
+    {
+      "path": "editor/fonts/200.gz",
+      "size": 31485,
+      "sha256": "3bef0c004bd1c127dd939566ecaed23cda38efa9a369d6aef236b112f5bac7e2"
+    },
+    {
+      "path": "editor/fonts/201.gz",
+      "size": 381935,
+      "sha256": "a773f9c94c8e6b7b2f14219338c1413bf1ffe0194d7fedc05275f5ef31cd37fd"
+    },
+    {
+      "path": "editor/fonts/202.gz",
+      "size": 9384,
+      "sha256": "478bb56016a99bc2418564509308da3f72c4ed0d687ed01c729c84064cd6a036"
+    },
+    {
+      "path": "editor/fonts/203.gz",
+      "size": 321978,
+      "sha256": "f5f626e6758a376b0398aec66e053a9f9ac0812c85bf1bc8ea55e4038427b72f"
+    },
+    {
+      "path": "editor/fonts/204.gz",
+      "size": 21949,
+      "sha256": "c3f95f7eb712e9b5cc534c30e2c07a2acc0948328034d93a31c1a3b7ca0729d4"
+    },
+    {
+      "path": "editor/fonts/205.gz",
+      "size": 4135,
+      "sha256": "01095355a66aee07d96b3bb830dbb67fb4cbf9eb41d70e2d1f967a7c6e5a2e64"
+    },
+    {
+      "path": "editor/fonts/206.gz",
+      "size": 3578,
+      "sha256": "487e4232b6f762b8d69517d70e7ab6a2abcf481eb8f258535affc1c24c7aac7b"
+    },
+    {
+      "path": "editor/fonts/207.gz",
+      "size": 4743,
+      "sha256": "f5f58517cb984f36963be7d5a94690af1ba1ad49dbe5fe3b404ee8f70053c234"
+    },
+    {
+      "path": "editor/fonts/208.gz",
+      "size": 21942,
+      "sha256": "16ed7edec1006b38e8e429164209666d44c2af9948ca166dd709b902db2584e5"
+    },
+    {
+      "path": "editor/fonts/209.gz",
+      "size": 29167,
+      "sha256": "37663be8382bfe39c46770239ced91d59a02a414be9f234f59e08c2ac1b1c130"
+    },
+    {
+      "path": "editor/fonts/210.gz",
+      "size": 9913,
+      "sha256": "711e0262c2a932956427dd275c5c07e9b6bf6a23dd1c88562c0e136cd6b3320b"
+    },
+    {
+      "path": "editor/fonts/211.gz",
+      "size": 13873,
+      "sha256": "83bfac47856019cfdb50b554abaf077d45039dcfa07c1cddac885872a8d75b65"
+    },
+    {
+      "path": "editor/fonts/212.gz",
+      "size": 8025,
+      "sha256": "d129b581a52599a91fe48f3fe1b826d3bad7afb4bce501bc9f58e98f7e972c2d"
+    },
+    {
+      "path": "editor/fonts/213.gz",
+      "size": 2788,
+      "sha256": "54da57d594e18425a8c2fdd7e754fc62ba762acbeae1aea6bc1dbc0277348462"
+    },
+    {
+      "path": "editor/fonts/214.gz",
+      "size": 56028,
+      "sha256": "c3b238133fa1d785a0195f9122561f9f18c947425a111841f0dcd0cca339bd18"
+    },
+    {
+      "path": "editor/fonts/215.gz",
+      "size": 8934,
+      "sha256": "4493117b00c68e36db387e4cbc8561438bdb7bde8108ecae20912e2aec2e435f"
+    },
+    {
+      "path": "editor/fonts/216.gz",
+      "size": 11172,
+      "sha256": "71a69bc907b701c3b15788214a65f2a6c74a4ee30fb209c5456270eec5dbee30"
+    },
+    {
+      "path": "editor/fonts/217.gz",
+      "size": 9896,
+      "sha256": "ff505dc94138c4dc54b49b5282be72f79dfc62bfad5280034d2a6fe072924940"
+    },
+    {
+      "path": "editor/fonts/218.gz",
+      "size": 4095,
+      "sha256": "8e3c4a2bf4fe5aade242e9747a624a60852de5e31118be227e5ea81a6a8c2862"
+    },
+    {
+      "path": "editor/fonts/219.gz",
+      "size": 4209,
+      "sha256": "3a5f2657e6eb4671fbfdcbc0202d7071dc4010229febb57cfab67ef0b08505ea"
+    },
+    {
+      "path": "editor/fonts/220.gz",
+      "size": 3685,
+      "sha256": "a2cbbb469a771f238e9164b4a976ef954f5053caaf4446f18394281e634e9047"
+    },
+    {
+      "path": "editor/fonts/221.gz",
+      "size": 3729,
+      "sha256": "4b5af61d12dda1dba4347dce33040d9a13e040aeabda7ec6092f07f48d9692be"
+    },
+    {
+      "path": "editor/fonts/222.gz",
+      "size": 6774,
+      "sha256": "ab8b2b7fa9b398d253b966ca5536258eba4c3240813009707ddeff91c3a66bb4"
+    },
+    {
+      "path": "editor/fonts/223.gz",
+      "size": 28448,
+      "sha256": "d67815a05e565c00dfd07cbafa66c577e80ad0eb69c30ec4b33a7af8ef52755b"
+    },
+    {
+      "path": "editor/fonts/224.gz",
+      "size": 36559,
+      "sha256": "d60dbfab62ae940616df81e0585c59afb154beecfeb1b5ec9880dee0f1c8a3db"
+    },
+    {
+      "path": "editor/fonts/225.gz",
+      "size": 76698,
+      "sha256": "c4544a6855d9d15c7415ed6db127b8cf07bafc4fe14efd6a39e995cd7465f40f"
+    },
+    {
+      "path": "editor/fonts/226.gz",
+      "size": 127412,
+      "sha256": "322614137c76e20694fff426dc26f0b7f207e666dd24eee9e319acfc913c9941"
+    },
+    {
+      "path": "editor/fonts/228.gz",
+      "size": 3972488,
+      "sha256": "11734dcb66591b54838c90a7621e680f41cd8fd161f4813bff7cec7058383a42"
+    },
+    {
+      "path": "editor/fonts/231.gz",
+      "size": 3838711,
+      "sha256": "7c294bf627f2cf62ba431b5626300ac7fb5f7eae3c811aece9cb6a3c7d9a4a75"
+    },
+    {
+      "path": "editor/fonts/233.gz",
+      "size": 123546,
+      "sha256": "246fe037c3b40391aca821558c2b7c9f57beff9a2251e997cdee71616993eaca"
+    },
+    {
+      "path": "editor/fonts/234.gz",
+      "size": 120009,
+      "sha256": "0d059cf3887e0625d34a2bce8bd1934f6fa07d0307ad7593b1db4f0b42a4aa03"
+    },
+    {
+      "path": "editor/fonts/235.gz",
+      "size": 119553,
+      "sha256": "e1c06ce3f68e621494cc262c9248d5dff5cccf9c17bc6eed5b77b21c4f278630"
+    },
+    {
+      "path": "editor/fonts/236.gz",
+      "size": 118867,
+      "sha256": "0a437228a9adb9b11f40e3ab8dde06dd50ad822c1b71e4a4c98f23c57d4f0ad1"
+    },
+    {
+      "path": "editor/fonts/237.gz",
+      "size": 116536,
+      "sha256": "e4e86d90b7b0876ad000f0a91f85fe1776b5ca4ae5a1da372fe3805d8058bf18"
+    },
+    {
+      "path": "editor/fonts/238.gz",
+      "size": 119523,
+      "sha256": "d38b7c8ca5a62461087a493385e0fce8c2112907115dd6905bf21fcb1020c641"
+    },
+    {
+      "path": "editor/fonts/239.gz",
+      "size": 135154,
+      "sha256": "94d955250086aa12362d244e8ff26c8895ebb52e03919652c8f05a70b8fc46d1"
+    },
+    {
+      "path": "editor/fonts/240.gz",
+      "size": 146617,
+      "sha256": "19c84fc6e318e1a2dea1848569400bd5d10464bc022ae06b43edc1c914587419"
+    },
+    {
+      "path": "editor/fonts/241.gz",
+      "size": 133250,
+      "sha256": "822929d9b77d842ab81b35dabc184d2fa97c01fea294bdba79e5c03af2b46188"
+    },
+    {
+      "path": "editor/fonts/242.gz",
+      "size": 142905,
+      "sha256": "b6193db688b76d0ec7907aec48328d892b3bacf3a7bc8a6cd40fa011639f8efd"
+    },
+    {
+      "path": "editor/fonts/243.gz",
+      "size": 48530,
+      "sha256": "751002788927daf9e8b9ad837c63f6e96b39523590a3796ea0b6ebd70e2bb032"
+    },
+    {
+      "path": "editor/fonts/244.gz",
+      "size": 25909,
+      "sha256": "94d37c382f42684636ec7cd689f44f165aaecb88937eee8e8657bbe70a82249b"
+    },
+    {
+      "path": "editor/fonts/245.gz",
+      "size": 21643,
+      "sha256": "6f3a3c3ad18823ac17cfad62efb25d445b8665eca1b5a7a1951598455e70ed5f"
+    },
+    {
+      "path": "editor/fonts/246.gz",
+      "size": 62058,
+      "sha256": "4c47755c715d585ac1b2dd7460edc9227ad5c62da44ed9e55aaff1da636c1511"
+    },
+    {
+      "path": "editor/fonts/249.gz",
+      "size": 4276856,
+      "sha256": "ae2e0d4e7c687f9014c339ad5a631ecb76779a4c1c6b9873bf609017beaf864c"
+    },
+    {
+      "path": "editor/fonts/250.gz",
+      "size": 1640261,
+      "sha256": "04869561eabae00d60bbe2657c8426ac8f446a35fa9a0404a7aa6bfa95d69d6d"
+    },
+    {
+      "path": "editor/fonts/251.gz",
+      "size": 107938,
+      "sha256": "f58b4b05ea95df6e53469d705d552b5a90fda38fc258c1503d928dbd9c907ca3"
+    },
+    {
+      "path": "editor/fonts/252.gz",
+      "size": 107969,
+      "sha256": "3a3d58650ca1f81c1ca3cb463c4e09c0d0ee0fd2e6273737ce0c27e45e3815c5"
+    },
+    {
+      "path": "editor/fonts/253.gz",
+      "size": 162549,
+      "sha256": "cbbb7cf114f90e5b1446640b01d3531cee95d79ce0f182857694c17c9626e787"
+    },
+    {
+      "path": "editor/fonts/254.gz",
+      "size": 178545,
+      "sha256": "fa63e1937cf4bc1d04c033ef8b935af2f2c617e32109f48066f3e067cba3b219"
+    },
+    {
+      "path": "editor/fonts/255.gz",
+      "size": 170733,
+      "sha256": "79a450e054bd0f45e3a173d98450e73d6897bf40009ca82f5daef7f953086691"
+    },
+    {
+      "path": "editor/fonts/256.gz",
+      "size": 199105,
+      "sha256": "8b7fbfe0e5170840589f4ff90dc01aa7e7c9c8d97d757ec02aa73f24eecb3f4f"
+    },
+    {
+      "path": "editor/fonts/257.gz",
+      "size": 199301,
+      "sha256": "0dd0f51383c47d8354b7bcacee31d8f944466fb5ea8ba2118552a660c80caaed"
+    },
+    {
+      "path": "editor/fonts/258.gz",
+      "size": 166430,
+      "sha256": "625f18fff9b864aec6ed974c435e380b20517c595f30ced72f370a39b8f708e5"
+    },
+    {
+      "path": "editor/fonts/259.gz",
+      "size": 182889,
+      "sha256": "ca944abfb23b35bc3a8f6505c18c6711fb1578c645c6b2f83626bb6658e82a0f"
+    },
+    {
+      "path": "editor/fonts/260.gz",
+      "size": 175423,
+      "sha256": "bc36d278409cfc68c35940dbae424f7c3a6a39d97726ad4d1e56ec3599a67fbd"
+    },
+    {
+      "path": "editor/fonts/261.gz",
+      "size": 191333,
+      "sha256": "1d136886bfe1add8902ef05cc91e02f61fcc7f0ea162d2591005abf46151c8ac"
+    },
+    {
+      "path": "editor/fonts/262.gz",
+      "size": 109397,
+      "sha256": "bdd20f93cffe86265f69adfd278a37f1ccf5b6d979985f0b418e6848001021dd"
+    },
+    {
+      "path": "editor/fonts/263.gz",
+      "size": 128842,
+      "sha256": "ac0153bdc1c7815c80d7f1148693098b6094bbe8696657a84deb5c6616711140"
+    },
+    {
+      "path": "editor/fonts/264.gz",
+      "size": 113458,
+      "sha256": "5e953dcd20ed6e5d1f1b36834e7003ab77ddce1004f841db65d779ba11e7b592"
+    },
+    {
+      "path": "editor/fonts/265.gz",
+      "size": 116031,
+      "sha256": "4a92a8aa66faf596fa5329efcab833b930955e8d721f70a4dbb278bacc1efc48"
+    },
+    {
+      "path": "editor/fonts/267.gz",
+      "size": 6213331,
+      "sha256": "186fa39bd5d5bd6ced3ce6845b051a12f39b7d1d8b66536dab14ea8402ff89d0"
+    },
+    {
+      "path": "editor/fonts/268.gz",
+      "size": 6292910,
+      "sha256": "2d10b4ac21c815787d25cfe0d9fa149451a0d5056f329512091cd4c75ecf5f1d"
+    },
+    {
+      "path": "editor/fonts/269.gz",
+      "size": 2160429,
+      "sha256": "22d9c2898e35f9944f4ed3c5b65ee7beb53193e55930911a46a128c06906b33c"
+    },
+    {
+      "path": "editor/fonts/270.gz",
+      "size": 2206019,
+      "sha256": "7212b1b80dbd7e90bc2fee966e527273ce6f8e42cee7f750bd848de4378c0cf3"
+    },
+    {
+      "path": "editor/fonts/271.gz",
+      "size": 315754,
+      "sha256": "c4271d9e44a2c4d378619f8a2eb2ad2ecd0c258cde25ad0145aa43398fed4234"
+    },
+    {
+      "path": "editor/fonts/272.gz",
+      "size": 323577,
+      "sha256": "f52558d1b5cd00da7cd6ed11dae52514cd3191253001f9ab5bf848ca49ed4abb"
+    },
+    {
+      "path": "editor/fonts/273.gz",
+      "size": 13857,
+      "sha256": "8a8aede570b7e0145db0f6c1c6a234e4e27c7ef28e758cbc1f85c511884800cb"
+    },
+    {
+      "path": "editor/fonts/274.gz",
+      "size": 13902,
+      "sha256": "45b1e278e7daa24abfda8ff5a48a6fbda58c04fdfe2fd56e460854e6d4d08a60"
+    },
+    {
+      "path": "editor/fonts/275.gz",
+      "size": 16641,
+      "sha256": "9e5e68ecbfcc8a6464d48476e421d868826f3db374eca7bd22b185ac6c47c535"
+    },
+    {
+      "path": "editor/fonts/276.gz",
+      "size": 16656,
+      "sha256": "f42617b76ca615561cfced3be8dbf705e1e35a7e798d9115e95a3497ca1d3cfe"
+    },
+    {
+      "path": "editor/fonts/277.gz",
+      "size": 29378,
+      "sha256": "ebac2b274d573db4d3437bd552a0b9700d90d413e31ff94f3291a3a5ee1c3e2f"
+    },
+    {
+      "path": "editor/fonts/278.gz",
+      "size": 30316,
+      "sha256": "746bbdb4ff23082e8fd485e5f4a23fb2ddb0392af322278118313a41d8535284"
+    },
+    {
+      "path": "editor/fonts/279.gz",
+      "size": 15641,
+      "sha256": "5cbce7201196cccd8c88f9d89ae9b0dcdeb0e3785ce155557a229919379618e6"
+    },
+    {
+      "path": "editor/fonts/280.gz",
+      "size": 15503,
+      "sha256": "c9fefa2098cff944d5c909084c8ab303459d2689d251b0fcc6e0a1b0262356b0"
+    },
+    {
+      "path": "editor/fonts/281.gz",
+      "size": 32015,
+      "sha256": "66356139c31c63b3222fa040805e336b38cdccfda52b9bfa8f4e3b6739685d6c"
+    },
+    {
+      "path": "editor/fonts_thumbnail-1.25x.gz",
+      "size": 511755,
+      "sha256": "f3812fc551b3be1b951ccb0a189f802ec94684ac7fe3e9df8ba0f3720d769ffe"
+    },
+    {
+      "path": "editor/fonts_thumbnail-1.5x.gz",
+      "size": 631938,
+      "sha256": "fd751341f8e58b8a752cc67b47ee5e1c5e06f83c6325bec5936f25537e18e668"
+    },
+    {
+      "path": "editor/fonts_thumbnail-1.75x.gz",
+      "size": 759210,
+      "sha256": "6742bed0224c135f362b4a779ff34cde086b8dc536471d9b9b28f8e7f0c81361"
+    },
+    {
+      "path": "editor/fonts_thumbnail-2x.gz",
+      "size": 872072,
+      "sha256": "8c8c7cce88d2ccb02d0f3ef6091eb9787d2a089b3e11de881a02cdfb8d322d2b"
+    },
+    {
+      "path": "editor/fonts_thumbnail.gz",
+      "size": 365725,
+      "sha256": "4c7b65eb38cdfaaf441f5ab688f32becb41fe78d886393886f8c429b1d7e693f"
+    },
+    {
+      "path": "editor/fonts_thumbnail_ea-1.25x.gz",
+      "size": 513038,
+      "sha256": "48a49a3e451fe455c7561dbd59bb3c7878a66cfab6a9f5563ec426e1b5273178"
+    },
+    {
+      "path": "editor/fonts_thumbnail_ea-1.5x.gz",
+      "size": 638887,
+      "sha256": "db0b45bf43b56543ad577221c11aaaf2009f9f07ea817a55fa48d4121ee0981f"
+    },
+    {
+      "path": "editor/fonts_thumbnail_ea-1.75x.gz",
+      "size": 765040,
+      "sha256": "79ec2ca981d410ed14977d7a43fa5bd4d8937b088636ce68a96b2e947d56e287"
+    },
+    {
+      "path": "editor/fonts_thumbnail_ea-2x.gz",
+      "size": 879399,
+      "sha256": "2b10904d28bbd97e8c577dc33dac1117fcbe35b934a6ccd29803bc08de01b140"
+    },
+    {
+      "path": "editor/fonts_thumbnail_ea.gz",
+      "size": 364329,
+      "sha256": "49720e8ca632502185c74550f06d4b4c22a6477ebe6cf4819f763a705c20fdbf"
+    },
+    {
+      "path": "editor/pdf.gz",
+      "size": 9272985,
+      "sha256": "0d954bd1f07103165fdac1982e807eb19089d4d81e76375de2e6f716141fe6f2"
+    },
+    {
+      "path": "editor/slide.gz",
+      "size": 9180530,
+      "sha256": "81fe4dbefb90a0e680ab49b963ce10d8e5f2aa970bbc088e73f7d907e88ca1ee"
+    },
+    {
+      "path": "editor/smartart.gz",
+      "size": 915385,
+      "sha256": "18679d3c9a7865e5cddc7c595ba644001e64909d28a0c14329c8975f0dfa71cb"
+    },
+    {
+      "path": "editor/word.gz",
+      "size": 5895696,
+      "sha256": "479c425107a540e7242331a7eccf44fc41c36bcb715c5d51d5a1740c1f05c01d"
     }
   ]
 }
