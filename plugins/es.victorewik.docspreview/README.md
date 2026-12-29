@@ -26,18 +26,34 @@ The interface follows the language picked in Zam, and falls back to English.
 
 ## Editing documents
 
-`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods` and `.odp` files have a pencil button,
-**Open in web editor**. After you confirm, the file opens in
+A pencil button, **Open editor**, opens the file in
 [ranuts/document](https://github.com/ranuts/document) (the ONLYOFFICE editors
-running in your browser). "Save and send" posts the edited copy to the room as a
-new file.
+running in your browser). Before anything is loaded, a notice says which server
+the editor comes from and that it is experimental.
+
+| Kind | Editor | Saved as |
+| --- | --- | --- |
+| Documents | `.docx` `.doc` `.odt` `.rtf` | same; `.doc` as `.docx` |
+| Spreadsheets | `.xlsx` `.xls` `.ods` | same; `.xls` as `.xlsx` |
+| Presentations | `.pptx` `.ppt` `.odp` | same; `.ppt` as `.pptx` |
+| PDF | `.pdf` | `.pdf` |
+
+Text, code and `.csv` files keep the plugin's own editor. "Save and send", then
+"Send to chat", posts the edited copy as a new file.
+
+Presentations open in the editor read only, because the quick preview misses
+most of a slide. "Quick view" still shows that preview.
+
+Known limits: the converter in the browser fails with some OpenDocument and old
+Office files; in a spreadsheet, press Enter before sending or the cell being
+typed is left out.
 
 The editor's server only serves static files: the document is handed to the page
 and is not uploaded. You do have to trust that page, because it can read the
 documents you open in it.
 
 The default address is `https://documentpreview.victorewik.es`. Change it in the
-plugin settings (`off` hides the button), or set it for everyone using a Zam
+plugin settings (`off` hides the editor), or set it for everyone using a Zam
 with `"docs_web_editor": { "url": "https://editor.example.org" }` in its
 `config.json`.
 [Host your own](https://github.com/az4521/zam-plugins/tree/main/src/docspreview/editor).

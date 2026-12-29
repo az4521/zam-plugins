@@ -30,7 +30,36 @@ Do not add `X-Frame-Options`: Zam shows the editor in a frame.
 Check `https://editor.example.org/editor`, and in the browser's developer tools
 that nothing is requested from another domain.
 
-## 4. Tell the plugin
+## 4. Theme (optional)
+
+With this, the editor uses the "Modern Light" or "Modern Dark" theme to match
+Zam. It appends `zam-theme.js` to one file of the image:
+
+```bash
+docker create --name dp-tmp ghcr.io/ranuts/document:latest
+docker cp dp-tmp:/public/theme-presentation.js .
+docker rm dp-tmp
+cat zam-theme.js >> theme-presentation.js
+```
+
+Then add to the `documentpreview` service and run `docker compose up -d documentpreview`:
+
+```yaml
+        volumes:
+            - ./theme-presentation.js:/public/theme-presentation.js:ro
+```
+
+## 5. Front page (optional)
+
+The image also has a home page of its own, which the plugin does not use. To send
+visitors elsewhere, add this to the Caddy block:
+
+```
+	@home path / /index.html
+	redir @home https://chat.example.org 302
+```
+
+## 6. Tell the plugin
 
 Any of these, the first one wins:
 
@@ -44,6 +73,8 @@ Any of these, the first one wins:
 ```bash
 docker compose pull documentpreview && docker compose up -d documentpreview
 ```
+
+If you use the theme file, repeat the four commands of step 4 after pulling.
 
 Then open and save one document of each kind: the editor changes often.
 

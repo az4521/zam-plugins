@@ -5,7 +5,7 @@ import JSZip from "jszip";
 import { odtPage } from "./odt.js";
 import { flow, sheetsOf } from "./pages.js";
 import { t } from "./strings.js";
-import { EDITABLE, findEditor, forgetEditors, openEditor } from "./editor.js";
+import { EDITABLE, SLIDES, askToOpen, findEditor, forgetEditors, openEditor, PRIMARY } from "./editor.js";
 import { checkZip } from "./zip.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
@@ -421,7 +421,7 @@ function buildCard(zam, row, roomId, eventId, info, bubble) {
     const open = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openViewer(zam, roomId, eventId);
+        openDocument(zam, roomId, eventId);
     };
     card.addEventListener("click", open);
     card.addEventListener("keydown", (e) => (e.key === "Enter" || e.key === " ") && open(e));
@@ -624,7 +624,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     if (!/\.(txt|md|markdown)$/i.test(info.name)) for (const a of ["autocapitalize", "autocorrect", "autocomplete"]) area.setAttribute(a, "off");
     const original = area.value;
     const LABEL = narrow() ? t("send") : t("saveAndSend");
-    const save = make("button", BUTTON + ";background:var(--zam-accent-fill,#5c6db1);color:#fff;height:28px;min-width:44px;padding:0 8px;margin-right:4px;font-size:12px;white-space:nowrap", LABEL);
+    const save = make("button", PRIMARY + ";margin-right:4px", LABEL);
     save.disabled = true;
     save.style.opacity = ".5";
     let armed = false, sending = false;
@@ -641,8 +641,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     save.onclick = async () => {
         if (!armed) {
             armed = true;
-            const room = zam.matrix.getRoomSummary(roomId)?.name || t("thisChat");
-            save.textContent = t("sendTo", { room: room.slice(0, 20) });
+            save.textContent = t("sendChat");
             return;
         }
         sending = true;
@@ -655,7 +654,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
             await zam.matrix.sendMedia(roomId, new Blob([text], { type }), { name: info.name, type, msgtype: "m.file" });
             state.dirty = false;
             state.close();
-            zam.ui.notify({ title: t("preview"), body: t("versionSent", { name: info.name }) });
+            zam.ui.notify({ title: t("fileSent") });
         } catch (e) {
             sending = false;
             reset();
@@ -664,6 +663,40 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     };
     bar.prepend(save);
     return code;
+}
+
+let accepted = false; // the notice has been accepted since the app started
+
+/** The web editor, full screen. Read only, it is the viewer for presentations. */
+async function openInEditor(zam, roomId, eventId, editor, readonly) {
+    try {
+        const name = nameOf(zam.matrix.getEvent(roomId, eventId));
+        const { blob } = await getMedia(zam, roomId, eventId);
+        if (closeCurrent && closeCurrent() === false) return;
+        closeCurrent = openEditor(zam, {
+            roomId,
+            name,
+            blob,
+            editor,
+            readonly,
+            onEdit: () => openInEditor(zam, roomId, eventId, editor, false),
+            onClosed: () => (closeCurrent = null),
+        });
+    } catch (e) {
+        zam.ui.notify({ title: t("couldNotOpen", { error: String(e?.message || e) }) });
+    }
+}
+
+/** Presentations open in the editor, where the slides look right; the rest in the viewer. */
+async function openDocument(zam, roomId, eventId) {
+    const info = fileInfo(zam, roomId, eventId);
+    const editor = info && SLIDES.test(info.name) && !(info.size > MAX_BYTES) ? await findEditor(zam) : null;
+    if (!editor) return openViewer(zam, roomId, eventId);
+    const answer = accepted ? "go" : await askToOpen(zam, { name: info.name, editor, view: true });
+    if (answer === "other") return openViewer(zam, roomId, eventId);
+    if (answer !== "go") return;
+    accepted = true;
+    await openInEditor(zam, roomId, eventId, editor, true);
 }
 
 function openViewer(zam, roomId, eventId) {
@@ -803,30 +836,12 @@ function openViewer(zam, roomId, eventId) {
             button(icon("plus"), t("zoomIn"), () => setZoom(zoom + 0.25));
             // The pencil shows up only when this account has an editor to use.
             if (EDITABLE.test(name)) {
-                let editor = null,
-                    armed = false;
+                let editor = null;
                 const pencil = button(icon("edit"), t("edit"), async () => {
-                    // The file leaves the app (decrypted), so say where it goes first.
-                    if (!armed) {
-                        armed = true;
-                        pencil.style.fontSize = "12px";
-                        pencil.textContent = t("editOn", { host: editor.host });
-                        setTimeout(() => {
-                            armed = false;
-                            pencil.replaceChildren(icon("edit"));
-                        }, 4000);
-                        return;
-                    }
-                    const { blob } = await getMedia(zam, roomId, eventId);
-                    if (!open) return;
-                    close();
-                    closeCurrent = openEditor(zam, {
-                        roomId,
-                        name,
-                        blob,
-                        editor,
-                        onClosed: () => (closeCurrent = null),
-                    });
+                    const answer = await askToOpen(zam, { name, editor });
+                    if (answer !== "go" || !open || !tryClose()) return;
+                    accepted = true;
+                    await openInEditor(zam, roomId, eventId, editor, false);
                 });
                 pencil.style.display = "none";
                 Promise.resolve()
@@ -973,7 +988,9 @@ export function onload(zam) {
         id: "vista-previa",
         label: t("preview"),
         when: ({ roomId, eventId }) => !!fileInfo(zam, roomId, eventId),
-        onSelect: ({ roomId, eventId }) => openViewer(zam, roomId, eventId),
+        onSelect: ({ roomId, eventId }) => {
+            openDocument(zam, roomId, eventId);
+        },
     });
     zam.dom.observe('[data-zam-region="timeline"] [data-event-id]', { added: (row) => attachCard(zam, row) });
 }
@@ -982,4 +999,5 @@ export function onunload() {
     closeCurrent?.();
     closeCurrent = null;
     cache.clear();
+    accepted = false;
 }
