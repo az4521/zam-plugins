@@ -83,9 +83,9 @@
         },
         {
             "id": "es.victorewik.docspreview",
-            "name": "Documents preview",
-            "version": "1.1.0",
-            "description": "Cards and preview for PDF, Office, LibreOffice, and text files.",
+            "name": "Document Preview",
+            "version": "1.2.0",
+            "description": "Preview and edit documents locally with ranuts/document.",
             "author": "victorewik",
             "path": "plugins/es.victorewik.docspreview"
         }

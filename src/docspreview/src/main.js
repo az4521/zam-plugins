@@ -5,14 +5,17 @@ import JSZip from "jszip";
 import { odtPage } from "./odt.js";
 import { flow, sheetsOf } from "./pages.js";
 import { t } from "./strings.js";
-import { EDITABLE, SLIDES, askToOpen, editorAvailable, editorDownloaded, openEditor, PRIMARY } from "./editor.js";
+import { EDITABLE, SLIDES, askToOpen, button as button_, editorAvailable, editorDownloaded, openEditor } from "./editor.js";
 import { checkZip } from "./zip.js";
+import { slidePages } from "./slides.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
 globalThis.pdfjsWorker = pdfWorker; // everything in one file, nothing loaded from outside
 
 const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_PAGES = 100;
+const MINI_PAGES = 3; // pages a card draws at first; scrolling down draws the rest
+const MINI_MAX = 10;
 const AUTO_TEXT = 1024 * 1024; // above this the card does not auto-download and the file is read-only
 const AUTO_DOC = 8 * 1024 * 1024;
 const MAX_UNZIPPED = 300 * 1024 * 1024; // lo que puede ocupar un documento zip al descomprimirse
@@ -158,14 +161,24 @@ function textPage(mini, slides) {
  * One engine for the mini view and the full screen: draws the document in
  * `host` as real-size pages (zoom scales them). Returns { width, total, pages(), destroy() }.
  */
-async function renderDoc(blob, info, host, { mini, scroller, alive }) {
-    if (info.kind === "pdf") return renderPdf(blob, host, { mini, scroller, alive });
+async function renderDoc(blob, info, host, { mini, scroller, alive, max }) {
+    if (info.kind === "pdf") return renderPdf(blob, host, { mini, scroller, alive, max });
     if (info.kind !== "text") {
         await checkZip(blob, mini ? AUTO_UNZIPPED : MAX_UNZIPPED).catch((e) => {
             throw e instanceof RangeError ? new Error(t("tooLarge")) : e;
         });
     }
-    if (info.kind === "docx") return renderDocx(blob, host);
+    if (info.kind === "docx") return renderDocx(blob, host, max);
+    if (/\.(pptx|pptm|ppsx|ppsm|potx|potm|odp)$/i.test(info.name)) {
+        // Slides as they are laid out; a file this can't draw falls back to its text.
+        const drawn = await slidePages(info.name, blob, max || MAX_PAGES).catch(() => null);
+        if (drawn) {
+            host.style.width = drawn.width + "px";
+            host.append(...drawn.pages);
+            const more = drawn.total > drawn.pages.length;
+            return { width: drawn.width, total: max ? drawn.total : drawn.pages.length, more: !!max && more, pages: () => drawn.pages, destroy: () => {} };
+        }
+    }
     let source, size = A4;
     if (info.kind === "sheet") {
         const book = await sheets(blob, mini ? 80 : 500);
@@ -200,11 +213,11 @@ async function renderDoc(blob, info, host, { mini, scroller, alive }) {
     }
     // In documents, cells wrap so the table fits.
     if (info.kind !== "sheet") for (const td of source.querySelectorAll("td")) Object.assign(td.style, { whiteSpace: "pre-wrap", overflowWrap: "anywhere" });
-    const out = await sheetsOf(source, size);
+    const out = await sheetsOf(source, size, max);
     host.style.width = size.width + "px";
     host.append(out);
     const pages = trimBlank([...out.children]);
-    return { width: size.width, total: pages.length, pages: () => pages, destroy: () => {} };
+    return { width: size.width, total: pages.length, more: !!out.more, pages: () => pages, destroy: () => {} };
 }
 
 /** Wraps `host` to scale it without CSS zoom; returns {outer, set(scale)}. */
@@ -280,12 +293,12 @@ function trackPages(doc, scroller, show) {
     update();
 }
 
-async function renderPdf(blob, host, { mini, scroller, alive }) {
+async function renderPdf(blob, host, { mini, scroller, alive, max }) {
     const width = A4.width;
     host.style.width = width + "px";
     const task = pdfjs.getDocument({ data: await blob.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
     const pdf = await task.promise;
-    const total = Math.min(pdf.numPages, mini ? 10 : MAX_PAGES);
+    const total = Math.min(pdf.numPages, max || (mini ? MINI_MAX : MAX_PAGES));
     let queue = Promise.resolve();
     // Each page is drawn when it gets close to the view.
     const watcher = new IntersectionObserver((entries) => {
@@ -314,13 +327,30 @@ async function renderPdf(blob, host, { mini, scroller, alive }) {
         host.append(slot);
         watcher.observe(slot);
     }
-    if (pdf.numPages > total) host.append(make("p", "text-align:center;font-size:13px", t("showingFirst", { count: total })));
+    const more = !!max && pdf.numPages > total && total < MINI_MAX;
+    if (pdf.numPages > total && !more) host.append(make("p", "text-align:center;font-size:13px", t("showingFirst", { count: total })));
     const slots = [...host.querySelectorAll(".vp-page")];
-    return { width, total: pdf.numPages, pages: () => slots, destroy: () => { watcher.disconnect(); task.destroy(); } };
+    return { width, total: pdf.numPages, more, pages: () => slots, destroy: () => { watcher.disconnect(); task.destroy(); } };
 }
 
 // DOCX is drawn in an iframe with no scripts and no network: the file may come from anyone.
-async function renderDocx(blob, host) {
+/** The first part of a .docx body, so a card doesn't draw a whole book. */
+async function docxHead(blob, blocks) {
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const file = zip.file("word/document.xml");
+    if (!file) return { blob, cut: false };
+    const xml = new DOMParser().parseFromString(await file.async("string"), "application/xml");
+    const body = xml.getElementsByTagName("w:body")[0];
+    const extra = [...(body?.children || [])].filter((c) => c.nodeName !== "w:sectPr").slice(blocks);
+    if (!extra.length) return { blob, cut: false };
+    for (const node of extra) node.remove();
+    zip.file("word/document.xml", new XMLSerializer().serializeToString(xml));
+    return { blob: await zip.generateAsync({ type: "blob" }), cut: true };
+}
+
+async function renderDocx(blob, host, max) {
+    let cut = false;
+    if (max) ({ blob, cut } = await docxHead(blob, max * 45).catch(() => ({ blob, cut: false })));
     const frame = make("iframe", "display:block;width:794px;height:200px;border:0;background:transparent;pointer-events:none");
     frame.setAttribute("sandbox", "allow-same-origin");
     frame.tabIndex = -1;
@@ -381,12 +411,26 @@ async function renderDocx(blob, host) {
     fit();
     const timer = setTimeout(fit, 500);
     const pages = trimBlank([...doc.querySelectorAll("section.docx")]);
+    let more = cut;
+    if (max && pages.length > max) {
+        for (const page of pages.splice(max)) page.remove();
+        more = true;
+    }
     fit();
-    return { width, total: pages.length, pages: () => pages, destroy: () => clearTimeout(timer) };
+    return { width, more, total: pages.length, pages: () => pages, destroy: () => clearTimeout(timer) };
 }
 
 /** Zam's bubble; if its markup changes, the card stays under the message. */
 const bubbleOf = (row) => row.querySelector("[data-sticker-surface] .own-bubble, [data-sticker-surface] .other-bubble") || row.querySelector("[data-sticker-surface] > .contents > .contents");
+
+// Cards are drawn one at a time, letting Zam breathe in between.
+let drawing = Promise.resolve();
+const inTurn = (job) => {
+    const run = drawing.then(() => new Promise((r) => setTimeout(r, 30))).then(job);
+    // A document that never finishes does not hold back the others.
+    drawing = Promise.race([run, new Promise((r) => setTimeout(r, 8000))]).catch(() => {});
+    return run;
+};
 
 /** Draws one card. Returns { el, parent, dispose }. */
 function buildCard(zam, row, roomId, eventId, info, bubble) {
@@ -406,7 +450,7 @@ function buildCard(zam, row, roomId, eventId, info, bubble) {
     if (!bubble) card.style.cssText += ";flex-basis:100%;order:99;margin-left:52px;max-width:calc(100% - 52px)";
     card.setAttribute("role", "button");
     card.tabIndex = 0;
-    const body = make("div", "height:220px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#8a8d93 #eee");
+    const body = make("div", "position:relative;height:220px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#8a8d93 #eee");
     const small = info.size > (info.kind === "text" ? AUTO_TEXT : AUTO_DOC);
     body.append(make("p", "margin:8px;font-size:13px", small ? t("largeFile") : t("loading")));
     card.title = t("previewOf", { name: info.name });
@@ -433,20 +477,56 @@ function buildCard(zam, row, roomId, eventId, info, bubble) {
         watcher.disconnect();
         (async () => {
             const { blob } = await getMedia(zam, roomId, eventId);
+            let drawn, onScroll, loadingMore = false;
+            /** Draws the card's pages: the first `max`, or all a card shows. */
+            const draw = (max) => inTurn(async () => {
+                if (dead) return;
+                const host = make("div", "text-align:left;visibility:hidden"); // unscaled while measuring
+                const zoomer = scaler(host);
+                const top = body.scrollTop;
+                const holder = make("div", "position:absolute;left:0;top:0;width:100%;visibility:hidden");
+                if (drawn) {
+                    // Drawn out of sight, so the card doesn't blink.
+                    holder.append(zoomer.outer);
+                    body.append(holder);
+                } else body.replaceChildren(zoomer.outer);
+                body.style.background = "#e9eaee";
+                const doc = await renderDoc(blob, info, host, { mini: true, scroller: body, alive: () => !dead, max });
+                const old = drawn;
+                drawn = { zoomer, doc };
+                if (dead) return destroy();
+                // A wide sheet scrolls sideways instead of shrinking until unreadable.
+                const scale = body.clientWidth / doc.width;
+                zoomer.set(info.kind === "sheet" ? Math.max(scale, 0.65) : scale);
+                if (info.kind === "sheet" && scale < 0.65) body.style.overflowX = "auto";
+                host.style.visibility = "";
+                if (old) {
+                    // Not moved: an iframe (.docx) that changes place reloads empty.
+                    for (const child of [...body.children]) if (child !== holder) child.remove();
+                    holder.style.cssText = "";
+                    old.zoomer.dispose();
+                    old.doc.destroy();
+                    body.scrollTop = top;
+                }
+            });
+            destroy = () => { body.removeEventListener("scroll", onScroll); drawn?.zoomer.dispose(); drawn?.doc.destroy(); };
+            const show = () => {
+                const n = currentPage(drawn.doc, body);
+                count.textContent = `${n} / ${drawn.doc.total}${drawn.doc.more && !["pdf"].includes(info.kind) && drawn.doc.total <= drawn.doc.pages().length ? "+" : ""}`;
+            };
+            onScroll = () => {
+                if (dead || !drawn) return;
+                show();
+                if (!drawn.doc.more || loadingMore || body.scrollTop + body.clientHeight < body.scrollHeight - body.clientHeight) return;
+                loadingMore = true;
+                draw(info.kind === "pdf" ? MINI_MAX : /\.(pptx|pptm|ppsx|ppsm|potx|potm|odp)$/i.test(info.name) ? MINI_MAX : 0)
+                    .then(() => !dead && show())
+                    .catch(() => {});
+            };
+            await draw(MINI_PAGES);
             if (dead) return;
-            const host = make("div", "text-align:left;visibility:hidden"); // unscaled while measuring
-            const zoomer = scaler(host);
-            body.replaceChildren(zoomer.outer);
-            body.style.background = "#e9eaee";
-            const doc = await renderDoc(blob, info, host, { mini: true, scroller: body, alive: () => !dead });
-            destroy = () => { zoomer.dispose(); doc.destroy(); };
-            if (dead) return destroy();
-            // A wide sheet scrolls sideways instead of shrinking until unreadable.
-            const scale = body.clientWidth / doc.width;
-            zoomer.set(info.kind === "sheet" ? Math.max(scale, 0.65) : scale);
-            if (info.kind === "sheet" && scale < 0.65) body.style.overflowX = "auto";
-            host.style.visibility = "";
-            trackPages(doc, body, (n) => (count.textContent = `${n} / ${doc.total}`));
+            body.addEventListener("scroll", onScroll, { passive: true });
+            show();
         })().catch(() => body.replaceChildren(make("p", "margin:8px;font-size:13px", t("tapToOpen"))));
     }, { rootMargin: "200px" });
     watcher.observe(card);
@@ -624,7 +704,8 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     if (!/\.(txt|md|markdown)$/i.test(info.name)) for (const a of ["autocapitalize", "autocorrect", "autocomplete"]) area.setAttribute(a, "off");
     const original = area.value;
     const LABEL = narrow() ? t("send") : t("saveAndSend");
-    const save = make("button", PRIMARY + ";margin-right:4px", LABEL);
+    const save = button_("button-primary", LABEL);
+    save.style.marginRight = "4px";
     save.disabled = true;
     save.style.opacity = ".5";
     let armed = false, sending = false;
@@ -665,8 +746,6 @@ function renderEditor(zam, roomId, info, file, box, bar, state, note) {
     return code;
 }
 
-let accepted = false; // the notice has been accepted since the app started
-
 /** The web editor, full screen. Read only, it is the viewer for presentations. */
 async function openInEditor(zam, roomId, eventId, readonly) {
     try {
@@ -690,10 +769,9 @@ async function openInEditor(zam, roomId, eventId, readonly) {
 async function openDocument(zam, roomId, eventId) {
     const info = fileInfo(zam, roomId, eventId);
     if (!info || !SLIDES.test(info.name) || info.size > MAX_BYTES || !editorAvailable(zam)) return openViewer(zam, roomId, eventId);
-    const answer = accepted ? "go" : await askToOpen(zam, { name: info.name, downloaded: await editorDownloaded(zam, info.name), view: true });
+    const answer = await askToOpen(zam, { name: info.name, downloaded: await editorDownloaded(zam, info.name), view: true });
     if (answer === "other") return openViewer(zam, roomId, eventId);
     if (answer !== "go") return;
-    accepted = true;
     await openInEditor(zam, roomId, eventId, true);
 }
 
@@ -836,7 +914,6 @@ function openViewer(zam, roomId, eventId) {
                 button(icon("edit"), t("edit"), async () => {
                     const answer = await askToOpen(zam, { name, downloaded: await editorDownloaded(zam, name) });
                     if (answer !== "go" || !open || !tryClose()) return;
-                    accepted = true;
                     await openInEditor(zam, roomId, eventId, false);
                 });
             }
@@ -985,5 +1062,4 @@ export function onunload() {
     closeCurrent?.();
     closeCurrent = null;
     cache.clear();
-    accepted = false;
 }
