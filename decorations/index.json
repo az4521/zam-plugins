@@ -119,14 +119,14 @@
       "id": "glasses-2027",
       "name": "2027 glasses",
       "slot": "avatarDecoration",
-      "rev": 1,
+      "rev": 2,
       "scalePct": 200,
       "file": "avatar/glasses-2027.png",
       "thumb": "avatar/glasses-2027.png",
       "mime": "image/png",
-      "sha256": "985b5aadeec8d64b67454dd9dc8ecb2221b58e0ea29c20cec754bad5c3e95319",
-      "size": 21422,
-      "thumbSha256": "985b5aadeec8d64b67454dd9dc8ecb2221b58e0ea29c20cec754bad5c3e95319"
+      "sha256": "ddd67ef874ef82142981c0b80957484500d300f284a8bf8ca43555ab73550826",
+      "size": 22393,
+      "thumbSha256": "ddd67ef874ef82142981c0b80957484500d300f284a8bf8ca43555ab73550826"
     },
     {
       "id": "party-hat-2027",
@@ -158,14 +158,14 @@
       "id": "fireworks-ring",
       "name": "Fireworks",
       "slot": "avatarDecoration",
-      "rev": 1,
+      "rev": 2,
       "scalePct": 200,
       "file": "avatar/fireworks-ring.png",
       "thumb": "avatar/fireworks-ring.png",
       "mime": "image/png",
-      "sha256": "6cf5abcba5efc4166ec0103e0170e272e669f5135d4db104eb87b09e42cdb6db",
-      "size": 53550,
-      "thumbSha256": "6cf5abcba5efc4166ec0103e0170e272e669f5135d4db104eb87b09e42cdb6db"
+      "sha256": "542bfaa158d9d940d0d8fdae8c7fee64a60fb60ab5175dbc7ef67fd00ee6405c",
+      "size": 164527,
+      "thumbSha256": "542bfaa158d9d940d0d8fdae8c7fee64a60fb60ab5175dbc7ef67fd00ee6405c"
     },
     {
       "id": "new-year-top",
@@ -193,14 +193,14 @@
     },
     {
       "id": "fireworks-2027",
-      "name": "2027 fireworks",
+      "name": "Fireworks",
       "slot": "profileEffect",
-      "rev": 1,
+      "rev": 2,
       "file": "effects/fireworks-2027.svg",
       "thumb": "thumbs/fireworks-2027.png",
       "mime": "image/svg+xml",
-      "sha256": "84d499232b679e72e5928b818b47e350b072013a2a05f135964e417c2e375098",
-      "size": 74226,
+      "sha256": "88de1d768c886134729fe18b4e9db22113140924cfa2acaf3c58d613a91f2af2",
+      "size": 55814,
       "thumbSha256": "73e6f1eb314fe4bec54ca61e2ee2374d0915021d079a64b686aa2073a7b8621f"
     },
     {
@@ -231,13 +231,13 @@
       "id": "midnight-fireworks",
       "name": "Midnight fireworks",
       "slot": "nameplate",
-      "rev": 1,
+      "rev": 2,
       "file": "nameplates/midnight-fireworks.svg",
       "thumb": "thumbs/midnight-fireworks.png",
       "mime": "image/svg+xml",
-      "sha256": "b3850ee53d660f777c3abe6289221ae503404da51c339922df87b379550aa8b3",
-      "size": 20985,
-      "thumbSha256": "a67b6ec9de56712520c1c885b2ba97c2be22817cca2aea262f5190ead9136423"
+      "sha256": "06e84feb1c3e7ad9be02b4afc1171d77a8b2898d58bb688a37e7a949d22edb71",
+      "size": 30185,
+      "thumbSha256": "1b703cc3c42ceff2865d4554b57f01eb2535938e80f50dace0e46415780be7e6"
     }
   ]
 }
