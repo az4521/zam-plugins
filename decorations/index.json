@@ -220,12 +220,12 @@
       "id": "champagne-pop",
       "name": "Champagne pop",
       "slot": "profileEffect",
-      "rev": 1,
+      "rev": 2,
       "file": "effects/champagne-pop.svg",
       "thumb": "thumbs/champagne-pop.png",
       "mime": "image/svg+xml",
-      "sha256": "09f54bb9ea501fda73218a665479f872a5b9b7b1a21a8879115ace02064e07fb",
-      "size": 75474,
+      "sha256": "3d7107949b0c4e8e77082ff43bed2b4fa21926003b63865e6feaad71d80cf8a8",
+      "size": 77240,
       "thumbSha256": "d8c4fe37e4fb0bffc9b13ada4caefb53084cdd5d3dd46e1af4bea4ffe879acfc"
     },
     {
