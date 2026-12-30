@@ -24,7 +24,7 @@ const root = join(here, "..", "..");
 const PLUGIN = {
     id: "es.victorewik.docspreview",
     name: "Document Preview",
-    version: "1.2.0",
+    version: "1.2.1",
     description:
         "Preview and edit documents locally with ranuts/document.",
     author: "victorewik",

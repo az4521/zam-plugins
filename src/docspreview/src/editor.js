@@ -214,17 +214,11 @@ export function askToOpen(zam, { name, downloaded, view }) {
     });
 }
 
-/** What is shown while the editor downloads and opens the document. */
-function loadingPanel(reveal) {
-    const el = make(
-        "div",
-        "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--zam-bg,#fff)",
-    );
-    el.setAttribute("role", "status");
-    const step = make("div", "font-weight:600", t("downloading"));
+/** The moving bar shown while something loads. */
+export function progressTrack(width) {
     const track = make(
         "div",
-        "width:16rem;max-width:100%;height:6px;border-radius:3px;overflow:hidden;background:var(--zam-bg-tertiary,#e9eaee)",
+        `width:${width};max-width:100%;height:6px;border-radius:3px;overflow:hidden;background:var(--zam-bg-tertiary,#e9eaee)`,
     );
     const bar = make(
         "div",
@@ -235,6 +229,77 @@ function loadingPanel(reveal) {
         [{ transform: "translateX(-100%)" }, { transform: "translateX(250%)" }],
         { duration: 1400, iterations: Infinity, easing: "ease-in-out" },
     );
+    return track;
+}
+
+const SENT_MS = 5000;
+let dismissSent = null;
+
+/**
+ * After sending an edited file: goes to it in the chat and says so, centred
+ * above the message box, for five seconds.
+ */
+export function showSent(zam, roomId, name) {
+    goToSent(zam, roomId, name, Date.now() - 60_000);
+    dismissSent?.();
+    const overlay = zam.ui.addOverlay({
+        interactive: false,
+        render(el) {
+            const box = make(
+                "div",
+                "position:fixed;transform:translateX(-50%);z-index:100;box-sizing:border-box;max-width:90vw;padding:10px 18px;border-radius:8px;border-left:4px solid var(--zam-accent-fill,#5c6db1);background:var(--zam-bg-tertiary,#e9eaee);color:var(--zam-text-primary,#222);font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:nowrap;font-family:var(--zam-font-family,inherit)",
+                t("fileSent"),
+            );
+            box.setAttribute("role", "status");
+            // Centred on the chat, not on the window with its side lists.
+            const chat = document
+                .querySelector('[data-zam-region="timeline"]')
+                ?.getBoundingClientRect();
+            box.style.left = chat?.width
+                ? chat.left + chat.width / 2 + "px"
+                : "50%";
+            box.style.bottom =
+                chat?.height && chat.bottom > window.innerHeight / 2
+                    ? Math.max(16, window.innerHeight - chat.bottom + 8) + "px"
+                    : "90px";
+            el.append(box);
+            return () => box.remove();
+        },
+    });
+    const timer = setTimeout(() => dismissSent?.(), SENT_MS);
+    dismissSent = () => {
+        clearTimeout(timer);
+        dismissSent = null;
+        overlay.dispose();
+    };
+}
+
+/** Scrolls the chat to the file just sent, once the server has it. */
+function goToSent(zam, roomId, name, since, tries = 0) {
+    if (zam.navigation.getActiveRoomId() !== roomId) return;
+    const sent = zam.matrix
+        .getRecentMessages?.(roomId, 20)
+        ?.findLast(
+            (m) =>
+                m.isOwn &&
+                m.body === name &&
+                m.timestamp >= since &&
+                !m.eventId.startsWith("~"),
+        );
+    if (sent) zam.navigation.openRoom(roomId, { eventId: sent.eventId });
+    else if (tries < 20)
+        setTimeout(() => goToSent(zam, roomId, name, since, tries + 1), 400);
+}
+
+/** What is shown while the editor downloads and opens the document. */
+function loadingPanel(reveal) {
+    const el = make(
+        "div",
+        "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--zam-bg,#fff)",
+    );
+    el.setAttribute("role", "status");
+    const step = make("div", "font-weight:600", t("downloading"));
+    const track = progressTrack("16rem");
     const hint = make(
         "div",
         "font-size:13px;color:var(--zam-text-muted,#777)",
@@ -482,7 +547,7 @@ export function openEditor(
             );
             dirty = false;
             close();
-            zam.ui.notify({ title: t("fileSent") });
+            showSent(zam, roomId, file);
             return;
         } catch (e) {
             if (!open) return;
