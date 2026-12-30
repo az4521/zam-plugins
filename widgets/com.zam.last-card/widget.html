@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.last-card",
                 "name": "Last Card",
-                "version": "1.2.3",
+                "version": "1.2.4",
                 "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
                 "author": "Zam",
                 "capabilities": [
@@ -3793,10 +3793,12 @@
                     pendingLaunch = null;
                     openGame(gid, true);
                 } else if (ZamGames.isV2Id(gid)) {
-                    pendingLaunch = null;
+                    pendingLaunch = gid;
                     fetchGame(gid, $("lobby")).then((ok) => {
-                        if (ok) openGame(gid);
-                        else showLobbyNote("That game could not be found.", true);
+                        if (ok) {
+                            pendingLaunch = null;
+                            openGame(gid);
+                        } else showLobbyNote("That game could not be found.", true);
                     });
                 } else pendingLaunch = gid;
             }
@@ -3856,6 +3858,8 @@
                         })
                         .catch(() => {});
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 // The redactions are read alongside the games and applied after them, so a
                 // deleted game never stays listed.
                 const redsRead = ZamWidget.readEvents("m.room.redaction", 400).catch(() => []);
@@ -3893,7 +3897,7 @@
                     .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
                     .forEach(ingestRedaction);
                 renderLobby();
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
                 else if (view.gid) renderGameUi();
             });
         </script>

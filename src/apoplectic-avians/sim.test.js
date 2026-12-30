@@ -253,6 +253,51 @@ describe("abilities", () => {
         expect(events.some((e) => e.name === "explode" && e.r === 2.4)).toBe(true);
     });
 
+    // Drops the egg at the first step `when` is true for the goose; returns the events after it.
+    function dropWhen(when) {
+        const sim = createSim({ birds: ["goose"], blocks: [], cats: [["fatcat", 31, 0.75]] });
+        sim.launch(-1.5, -0.4);
+        for (let i = 0; i < 600; i++) {
+            sim.step();
+            const goose = sim.bodies.find((b) => b.kind === "bird");
+            if (goose && when(goose, sim.takeEvents())) break;
+        }
+        const ok = sim.ability();
+        const events = [];
+        for (let i = 0; i < 120; i++) {
+            sim.step();
+            events.push(...sim.takeEvents());
+        }
+        return { ok, events, eggs: sim.bodies.filter((b) => b.kind === "egg").length };
+    }
+    const boomed = (events) => events.some((e) => e.name === "explode" && e.r === 2.4);
+
+    it("an egg dropped just above the ground still explodes", () => {
+        let last = Infinity;
+        const r = dropWhen((g) => {
+            const falling = g.y < last;
+            last = g.y;
+            return falling && g.y < 1.3;
+        });
+        expect(r.ok).toBe(true);
+        expect(boomed(r.events)).toBe(true);
+        expect(r.eggs).toBe(0);
+    });
+
+    it("a full pull that starts against the ground is not a hit", () => {
+        for (const type of ["goose", "swift", "tit", "puffin"]) {
+            const sim = createSim({ birds: [type, "robin"], blocks: [], cats: [["fatcat", 31, 0.75]] });
+            sim.launch(-0.3, -2.17);
+            const events = [];
+            for (let i = 0; i < 90; i++) {
+                sim.step();
+                events.push(...sim.takeEvents());
+            }
+            expect(events.some((e) => e.name === "explode"), type).toBe(false);
+            expect(sim.ability(), type).toBe(true);
+        }
+    });
+
     it("puffin explodes when it uses its ability", () => {
         const sim = createSim({ birds: ["puffin"], blocks: [["stone", "box", 22, 0.5, 1, 1]], cats: [["fatcat", 36, 0.75]] });
         sim.launch(-1.5, -1.0);

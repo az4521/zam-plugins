@@ -201,7 +201,7 @@ export function createSim(level) {
         const body = world.createBody({ type: "dynamic", position: Vec2(px, py), linearVelocity: Vec2(vx, vy), bullet: true });
         body.createFixture(Circle(0.2), { density: 2, friction: 0.5, restitution: 0.1 });
         const id = nextId++;
-        return addRec({ id, kind: "egg", type: "egg", shape: "circle", w: 0, h: 0, r: 0.2, hp: 1, maxHp: 1, dead: false, born: time, armed: false }, body);
+        return addRec({ id, kind: "egg", type: "egg", shape: "circle", w: 0, h: 0, r: 0.2, hp: 1, maxHp: 1, dead: false, born: time, touched: false }, body);
     }
 
     function destroy(rec) {
@@ -385,21 +385,26 @@ export function createSim(level) {
         if (rec.kind === "block") checkCracks(rec);
     }
 
+    // Still on the way from the pull to the sling. A bird pulled far down starts against the ground,
+    // which is not a hit: it would use up the ability (or light the puffin's fuse) on every high lob.
+    function onSling(rec) {
+        if (!rec.from) return false;
+        const p = rec.body.getPosition();
+        return Math.hypot(p.x - rec.from.x, p.y - rec.from.y) < rec.from.pull;
+    }
+
     world.on("begin-contact", (contact) => {
         freshContacts.add(contact);
         const ra = contact.getFixtureA().getBody().getUserData();
         const rb = contact.getFixtureB().getBody().getUserData();
         for (const r of [ra, rb]) {
             if (!r || r.dead) continue;
-            if (r.kind === "bird" && !r.impacted) {
+            const other = r === ra ? rb : ra;
+            if (r.kind === "bird" && !r.impacted && !(onSling(r) && (!other || other.static))) {
                 r.impacted = true;
                 if (r.type === "puffin") r.fuse = PUFFIN_FUSE;
             }
-            if (r.kind === "egg" && !r.armed && time - r.born >= EGG_ARM) {
-                r.armed = true;
-                const p = r.body.getPosition();
-                blastAt(p.x, p.y, EGG_R, r);
-            }
+            if (r.kind === "egg") r.touched = true;
         }
     });
 
@@ -413,6 +418,8 @@ export function createSim(level) {
         for (const rec of [...recs.values()]) {
             if (rec.dead) continue;
             const p = rec.body.getPosition();
+            // An egg that lands before it is armed goes off as soon as it is: it may never touch anything new.
+            if (rec.kind === "egg" && rec.touched && time - rec.born >= EGG_ARM) blastAt(p.x, p.y, EGG_R, rec);
             if (rec.kind === "bird" && rec.fuse !== null) {
                 rec.fuse -= DT;
                 if (rec.fuse <= 0) {
@@ -506,6 +513,7 @@ export function createSim(level) {
             if (Math.hypot(p.dx, p.dy) < 1e-6) return false;
             const type = queue.shift();
             const bird = makeBird(type, SLING.x + p.dx, SLING.y + p.dy, -p.dx * LAUNCH_K, -p.dy * LAUNCH_K, true);
+            bird.from = { x: SLING.x + p.dx, y: SLING.y + p.dy, pull: Math.hypot(p.dx, p.dy) };
             activeBird = bird;
             phase = "flying";
             flightT = 0;
@@ -550,7 +558,7 @@ export function createSim(level) {
             }
             if (b.type === "goose") {
                 b.abilityUsed = true;
-                makeEgg(p.x, p.y - 0.85, 0, -1);
+                makeEgg(p.x, Math.max(p.y - 0.85, 0.2), 0, -1); // never inside the ground
                 b.body.setLinearVelocity(Vec2(v.x, Math.max(v.y, 0) + 6));
                 ev("ability", { type: "goose", x: p.x, y: p.y });
                 return true;

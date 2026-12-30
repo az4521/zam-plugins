@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.mahjong",
                 "name": "Mahjong",
-                "version": "1.2.3",
+                "version": "1.2.4",
                 "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
                 "author": "Zam",
                 "capabilities": [
@@ -4361,6 +4361,8 @@
                         })
                         .catch(() => {});
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 const lobbyBar = ZamGames.loadingBar($("lobby"));
                 const redsRead = ZamWidget.readEvents("m.room.redaction", 400).catch(() => []);
                 const failed = { quick: false, history: false };
@@ -4394,7 +4396,7 @@
                 savedReds = reds.slice().sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0));
                 savedReds.forEach(ingestRedaction);
                 renderLobby();
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
                 else if (view.gid) renderGameUi();
             });
         </script>

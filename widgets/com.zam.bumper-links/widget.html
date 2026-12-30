@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.bumper-links",
                 "name": "Bumper Links",
-                "version": "1.3.1",
+                "version": "1.3.2",
                 "description": "Top-down mini golf for up to eight players at once: everyone putts the same hole live, and balls knock each other around.",
                 "author": "Zam",
                 "capabilities": [
@@ -4411,7 +4411,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     openGame(gid);
                 } else if (ZamGames.isV2Id(gid)) {
                     // A version 2 round this device has not loaded: read it on its own, then open it.
-                    pendingLaunch = null;
+                    pendingLaunch = gid;
                     openFetched(gid);
                 } else pendingLaunch = gid;
             }
@@ -4427,8 +4427,10 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 bar.set(null);
                 (evs || []).forEach((ev) => ingest(ev));
                 renderLobby();
-                if (games.has(gid)) openGame(gid, true);
-                else showLobbyNote("That round could not be found.", true);
+                if (games.has(gid)) {
+                    pendingLaunch = null;
+                    openGame(gid, true);
+                } else showLobbyNote("That round could not be found.", true);
             }
             window.addEventListener("message", (ev) => {
                 if (ev.source !== window.parent) return;
@@ -4482,6 +4484,8 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         })
                         .catch(() => {});
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 // The games load in phases (a quick read, the games it names, then the history). The
                 // lobby shows the progress, and an empty list only says "no games" once they are all done.
                 // The redactions are read at the same time and applied after the games, so a deleted
@@ -4514,7 +4518,8 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
                     .forEach(ingestRedaction);
                 renderLobby();
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
+                else if (startLaunch) renderAll();
                 else {
                     // Back into a round that is still being played.
                     const live = Array.from(games.values())

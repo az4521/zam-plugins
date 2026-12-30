@@ -4461,6 +4461,8 @@
                         })
                         .catch(() => {});
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 // The lobby bar says what is loading: quick and games first, then the older history.
                 const lobbyBar = ZamGames.loadingBar($("lobby"));
                 let quickOk = false;
@@ -4498,7 +4500,8 @@
                     .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
                     .forEach(ingestRedaction);
                 renderLobby();
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
+                else if (startLaunch) renderAll();
                 else {
                     // Back into a round that is still being played.
                     const live = Array.from(games.values())

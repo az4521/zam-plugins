@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.triad-clash",
                 "name": "Triad Clash",
-                "version": "1.6.3",
+                "version": "1.6.4",
                 "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -6348,6 +6348,8 @@
                         })
                         .catch(() => {});
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 // The redactions are read at the same time and applied after the games, so a
                 // deleted game never stays listed. A game takes a few events a round, so the
                 // history read goes further back than the turn-based games.
@@ -6387,7 +6389,7 @@
                 renderLobby();
                 // Deal and show cards that were waiting on this device.
                 for (const g of games.values()) autoAct(g);
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
                 else if (view.gid) renderGameUi();
             });
         </script>

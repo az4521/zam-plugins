@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.9.9",
+                "version": "1.9.10",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -6213,6 +6213,8 @@
                             /* usernames instead */
                         });
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 // The room's games load in phases (ZamGames.loadRoom): the newest games, then
                 // each v2 game whole, then the older history. The lobby shows a bar meanwhile.
                 const lobbyBar = ZamGames.loadingBar($("lobby"));
@@ -6247,7 +6249,7 @@
                     .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
                     .forEach((ev) => ingestRedaction(ev, false));
                 renderLobby();
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
                 else if (view.gid) {
                     renderGameUi();
                     draw();

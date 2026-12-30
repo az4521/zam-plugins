@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.four-in-a-row",
                 "name": "Four in a Row",
-                "version": "1.7.3",
+                "version": "1.7.4",
                 "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -4429,6 +4429,8 @@
                             /* usernames instead */
                         });
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 // The games load in phases (ZamGames.loadRoom): the newest events, then each v2
                 // game read whole, then the older history. An empty list says "no games" only
                 // once the phases are done; the loading bar shows progress meanwhile.
@@ -4471,7 +4473,7 @@
                     .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
                     .forEach(ingestRedaction);
                 renderLobby();
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
                 else if (view.gid) {
                     renderGameUi();
                     draw();

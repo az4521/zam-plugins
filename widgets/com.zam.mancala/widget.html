@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.mancala",
                 "name": "Mancala",
-                "version": "1.7.3",
+                "version": "1.7.4",
                 "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -4753,8 +4753,10 @@
                     openGame(gid, true);
                 } else if (ZamGames.isV2Id(gid)) {
                     // A v2 game not in hand is read from the room, then opened.
-                    pendingLaunch = null;
-                    launchGame(gid);
+                    pendingLaunch = gid;
+                    launchGame(gid).then(() => {
+                        if (view.gid) pendingLaunch = null;
+                    });
                 } else pendingLaunch = gid;
             }
             window.addEventListener("message", (ev) => {
@@ -4836,6 +4838,8 @@
                             /* usernames instead */
                         });
                 }
+                // The game asked for opens from its own read, ahead of the room's history.
+                if (startLaunch) launch(startLaunch);
                 // The room's games load in phases (quick, games, history) and the lobby says
                 // so while they run. The quick phase only takes games that start inside it: an
                 // older game's later events alone would build it from the middle.
@@ -4883,7 +4887,7 @@
                     .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
                     .forEach(ingestRedaction);
                 renderLobby();
-                if (startLaunch) launch(startLaunch);
+                if (pendingLaunch && !view.gid) launch(pendingLaunch);
                 else if (view.gid) {
                     renderGameUi();
                     draw();
