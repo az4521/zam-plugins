@@ -119,14 +119,27 @@
       "id": "glasses-2027",
       "name": "2027 glasses",
       "slot": "avatarDecoration",
-      "rev": 2,
+      "rev": 3,
       "scalePct": 200,
       "file": "avatar/glasses-2027.png",
       "thumb": "avatar/glasses-2027.png",
       "mime": "image/png",
-      "sha256": "ddd67ef874ef82142981c0b80957484500d300f284a8bf8ca43555ab73550826",
-      "size": 22393,
-      "thumbSha256": "ddd67ef874ef82142981c0b80957484500d300f284a8bf8ca43555ab73550826"
+      "sha256": "4e5cf8717cee8ffc390be2d9dbb05dd11d783c1e09657e6f94701e079b86a955",
+      "size": 32170,
+      "thumbSha256": "4e5cf8717cee8ffc390be2d9dbb05dd11d783c1e09657e6f94701e079b86a955"
+    },
+    {
+      "id": "glasses-67",
+      "name": "202 6 7 glasses",
+      "slot": "avatarDecoration",
+      "rev": 1,
+      "scalePct": 200,
+      "file": "avatar/glasses-67.svg",
+      "thumb": "avatar/glasses-67.png",
+      "mime": "image/svg+xml",
+      "sha256": "05edcc286872e18e5c7c0ab31283316f7b96a8b383c5bf66c440e1045ecc91c6",
+      "size": 9498,
+      "thumbSha256": "d1181f61d4e4487a7aa36c5ff7c4b04875aef81114d4c3a2b5f6ac04704ab9ba"
     },
     {
       "id": "party-hat-2027",
