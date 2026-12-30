@@ -94,13 +94,14 @@ const make = (tag, css, text) => {
     if (text !== undefined) el.textContent = text;
     return el;
 };
-const BUTTON =
-    "flex-shrink:0;height:34px;padding:0 14px;border:0;border-radius:6px;font:inherit;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap";
-export const PRIMARY =
-    BUTTON + ";background:var(--zam-accent-fill,#5c6db1);color:#fff";
-export const SECONDARY =
-    BUTTON +
-    ";background:var(--zam-bg-tertiary,#e9eaee);color:var(--zam-text-primary,#222)";
+/** A button with Zam's own look (4px corners), following its theme. */
+export function button(look, text) {
+    const el = make("button", "flex-shrink:0;cursor:pointer", text);
+    el.className = "button " + look;
+    return el;
+}
+const PRIMARY = "button-primary";
+const SECONDARY = "button-secondary";
 
 /** Whether Zam is showing a dark theme right now, whatever its name. */
 function isDark(el) {
@@ -151,7 +152,7 @@ export function askToOpen(zam, { name, downloaded, view }) {
                 );
                 const box = make(
                     "div",
-                    "box-sizing:border-box;width:28rem;max-width:100%;max-height:100%;overflow:auto;padding:20px;border-radius:12px;background:var(--zam-bg,#fff);color:var(--zam-text-primary,#222);box-shadow:0 12px 40px rgba(0,0,0,.3);font-size:14px;line-height:1.45;text-align:left",
+                    "box-sizing:border-box;width:28rem;max-width:100%;max-height:100%;overflow:auto;padding:20px;border-radius:8px;background:var(--zam-bg-secondary,var(--zam-bg,#fff));color:var(--zam-text-primary,#222);box-shadow:0 12px 40px rgba(0,0,0,.3);font-size:14px;line-height:1.45;text-align:left",
                 );
                 box.setAttribute("role", "dialog");
                 box.setAttribute("aria-modal", "true");
@@ -170,7 +171,7 @@ export function askToOpen(zam, { name, downloaded, view }) {
                     box.append(
                         make(
                             "p",
-                            "margin:0 0 10px;padding:8px 10px;border-radius:6px;border-left:3px solid #e0a100;background:rgba(224,161,0,.12)",
+                            "margin:0 0 10px;padding:8px 10px;border-radius:4px;border-left:3px solid #e0a100;background:rgba(224,161,0,.12)",
                             text,
                         ),
                     );
@@ -183,19 +184,21 @@ export function askToOpen(zam, { name, downloaded, view }) {
                 const ext = name.split(".").pop().toLowerCase();
                 if (!view && SAVED_AS[ext])
                     warning(t("savedAs", { format: "." + SAVED_AS[ext] }));
+                const phone = window.innerWidth < 480;
                 const row = make(
                     "div",
-                    "display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px",
+                    "display:flex;justify-content:flex-end;gap:8px;margin-top:16px" +
+                        (phone ? ";flex-direction:column-reverse" : ""),
                 );
-                const button = (css, text, answer) => {
-                    const b = make("button", css, text);
+                const add = (look, text, answer) => {
+                    const b = button(look, text);
                     b.onclick = () => done(answer);
                     row.append(b);
                     return b;
                 };
-                button(SECONDARY, t("cancel"), null);
-                if (view) button(SECONDARY, t("quickView"), "other");
-                const go = button(
+                add(SECONDARY, t("cancel"), null);
+                if (view) add(SECONDARY, t("quickView"), "other");
+                const go = add(
                     PRIMARY,
                     view ? t("viewSlides") : t("editNow"),
                     "go",
@@ -211,17 +214,11 @@ export function askToOpen(zam, { name, downloaded, view }) {
     });
 }
 
-/** What is shown while the editor downloads and opens the document. */
-function loadingPanel(reveal) {
-    const el = make(
-        "div",
-        "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--zam-bg,#fff)",
-    );
-    el.setAttribute("role", "status");
-    const step = make("div", "font-weight:600", t("downloading"));
+/** The moving bar shown while something loads. */
+export function progressTrack(width) {
     const track = make(
         "div",
-        "width:16rem;max-width:100%;height:6px;border-radius:3px;overflow:hidden;background:var(--zam-bg-tertiary,#e9eaee)",
+        `width:${width};max-width:100%;height:6px;border-radius:3px;overflow:hidden;background:var(--zam-bg-tertiary,#e9eaee)`,
     );
     const bar = make(
         "div",
@@ -232,21 +229,91 @@ function loadingPanel(reveal) {
         [{ transform: "translateX(-100%)" }, { transform: "translateX(250%)" }],
         { duration: 1400, iterations: Infinity, easing: "ease-in-out" },
     );
+    return track;
+}
+
+const SENT_MS = 5000;
+let dismissSent = null;
+
+/**
+ * After sending an edited file: goes to it in the chat and says so, centred
+ * above the message box, for five seconds.
+ */
+export function showSent(zam, roomId, name) {
+    goToSent(zam, roomId, name, Date.now() - 60_000);
+    dismissSent?.();
+    const overlay = zam.ui.addOverlay({
+        interactive: false,
+        render(el) {
+            const box = make(
+                "div",
+                "position:fixed;transform:translateX(-50%);z-index:100;box-sizing:border-box;max-width:90vw;padding:10px 18px;border-radius:8px;border-left:4px solid var(--zam-accent-fill,#5c6db1);background:var(--zam-bg-tertiary,#e9eaee);color:var(--zam-text-primary,#222);font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:nowrap;font-family:var(--zam-font-family,inherit)",
+                t("fileSent"),
+            );
+            box.setAttribute("role", "status");
+            // Centred on the chat, not on the window with its side lists.
+            const chat = document
+                .querySelector('[data-zam-region="timeline"]')
+                ?.getBoundingClientRect();
+            box.style.left = chat?.width
+                ? chat.left + chat.width / 2 + "px"
+                : "50%";
+            box.style.bottom =
+                chat?.height && chat.bottom > window.innerHeight / 2
+                    ? Math.max(16, window.innerHeight - chat.bottom + 8) + "px"
+                    : "90px";
+            el.append(box);
+            return () => box.remove();
+        },
+    });
+    const timer = setTimeout(() => dismissSent?.(), SENT_MS);
+    dismissSent = () => {
+        clearTimeout(timer);
+        dismissSent = null;
+        overlay.dispose();
+    };
+}
+
+/** Scrolls the chat to the file just sent, once the server has it. */
+function goToSent(zam, roomId, name, since, tries = 0) {
+    if (zam.navigation.getActiveRoomId() !== roomId) return;
+    const sent = zam.matrix
+        .getRecentMessages?.(roomId, 20)
+        ?.findLast(
+            (m) =>
+                m.isOwn &&
+                m.body === name &&
+                m.timestamp >= since &&
+                !m.eventId.startsWith("~"),
+        );
+    if (sent) zam.navigation.openRoom(roomId, { eventId: sent.eventId });
+    else if (tries < 20)
+        setTimeout(() => goToSent(zam, roomId, name, since, tries + 1), 400);
+}
+
+/** What is shown while the editor downloads and opens the document. */
+function loadingPanel(reveal) {
+    const el = make(
+        "div",
+        "position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--zam-bg,#fff)",
+    );
+    el.setAttribute("role", "status");
+    const step = make("div", "font-weight:600", t("downloading"));
+    const track = progressTrack("16rem");
     const hint = make(
         "div",
         "font-size:13px;color:var(--zam-text-muted,#777)",
-        "0 s",
+        "0 s · " + t("depends"),
     );
     el.append(step, track, hint);
     const started = Date.now();
     let extra;
     const clock = setInterval(() => {
         const seconds = Math.round((Date.now() - started) / 1000);
-        hint.textContent =
-            seconds + " s" + (seconds >= 8 ? " · " + t("firstTime") : "");
+        hint.textContent = seconds + " s · " + t("depends");
         // The editor may be asking for something, such as a password.
         if (seconds >= 30 && !extra) {
-            extra = make("button", SECONDARY, t("showAnyway"));
+            extra = button(SECONDARY, t("showAnyway"));
             extra.onclick = reveal;
             el.append(extra);
         }
@@ -480,7 +547,7 @@ export function openEditor(
             );
             dirty = false;
             close();
-            zam.ui.notify({ title: t("fileSent") });
+            showSent(zam, roomId, file);
             return;
         } catch (e) {
             if (!open) return;
@@ -515,26 +582,27 @@ export function openEditor(
                 const blobUrl = URL.createObjectURL(blob);
                 const download = make(
                     "a",
-                    SECONDARY +
-                        ";display:flex;align-items:center;text-decoration:none",
+                    "text-decoration:none",
                     t("download"),
                 );
+                download.className = "button " + SECONDARY;
                 download.href = blobUrl;
                 download.download = name;
-                save = make("button", PRIMARY, t("editNow"));
+                save = button(PRIMARY, t("editNow"));
                 save.onclick = () => {
                     close();
                     onEdit?.();
                 };
                 bar.append(title, download, save);
             } else {
-                save = make("button", PRIMARY + ";opacity:.5");
+                save = button(PRIMARY);
+                save.style.opacity = ".5";
                 save.disabled = true;
                 save.onclick = send;
                 rest();
                 bar.append(title, save);
             }
-            closeButton = make("button", SECONDARY + ";min-width:34px", "✕");
+            closeButton = button(SECONDARY, "✕");
             closeButton.title = t("close");
             closeButton.setAttribute("aria-label", t("close"));
             closeButton.onclick = tryClose;

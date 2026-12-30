@@ -52,14 +52,14 @@ function splitTable(table, limit) {
  * `items`: nodes to place. `newPage()` creates a page and returns {body, limit()}.
  * An <hr> forces a page break.
  */
-export function flow(items, newPage) {
+export function flow(items, newPage, max = MAX_SHEETS) {
     const queue = [...items];
     let page = newPage(), count = 1;
     const next = () => {
         page = newPage();
         count++;
     };
-    while (queue.length) {
+    while (queue.length && count <= max) {
         const el = queue.shift();
         if (el.nodeName === "HR") {
             el.remove();
@@ -84,7 +84,8 @@ export function flow(items, newPage) {
 }
 
 /** Turns a flowing container into `width` x `height` px pages. */
-export async function sheetsOf(source, { width, height, padding }) {
+/** With `max`, only about that many pages are laid out; `out.more` says so. */
+export async function sheetsOf(source, { width, height, padding }, max) {
     await Promise.all([...source.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
     const out = document.createElement("div");
     const lab = document.createElement("div");
@@ -100,7 +101,11 @@ export async function sheetsOf(source, { width, height, padding }) {
             Object.assign(page.style, { boxSizing: "border-box", width: width + "px", maxWidth: "none", minHeight: height + "px", margin: "0 0 14px", padding, background: "#fff", overflow: "hidden" });
             out.append(page);
             return { body: page, limit: () => page.getBoundingClientRect().top + height - parseFloat(page.style.paddingBottom) };
-        });
+        }, max || undefined);
+        if (max && out.children.length > max) {
+            while (out.children.length > max) out.lastChild.remove();
+            out.more = true;
+        }
     } finally {
         lab.remove();
     }

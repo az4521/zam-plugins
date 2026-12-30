@@ -1,6 +1,6 @@
-# Documents preview
+# Document Preview
 
-Documents preview is a Zam plugin that shows PDF, Office, LibreOffice, text and code files right in the chat, with a mini preview inside each message, a full viewer with zoom and page navigation, and a code editor that sends your edited version back. Previews run in your client: no conversion server and no third-party services.
+Document Preview is a Zam plugin that shows PDF, Office, LibreOffice, text and code files right in the chat, with a mini preview inside each message, a full viewer with zoom and page navigation, and a code editor that sends your edited version back. Previews run in your client: no conversion server and no third-party services.
 
 Tap a card, or pick Preview in the message's menu, for the full-screen viewer.
 

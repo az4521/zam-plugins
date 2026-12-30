@@ -1,8 +1,8 @@
 {
   "id": "es.victorewik.docspreview",
-  "name": "Documents preview",
-  "version": "1.1.0",
-  "description": "Cards and preview for PDF, Office, LibreOffice, and text files.",
+  "name": "Document Preview",
+  "version": "1.2.1",
+  "description": "Preview and edit documents locally with ranuts/document.",
   "author": "victorewik",
   "entry": "main.js",
   "minAppVersion": "1.69.10",

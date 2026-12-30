@@ -23,10 +23,10 @@ const root = join(here, "..", "..");
 
 const PLUGIN = {
     id: "es.victorewik.docspreview",
-    name: "Documents preview",
-    version: "1.1.0",
+    name: "Document Preview",
+    version: "1.2.1",
     description:
-        "Cards and preview for PDF, Office, LibreOffice, and text files.",
+        "Preview and edit documents locally with ranuts/document.",
     author: "victorewik",
 };
 /** widget-runner.html, the page the editor runs in. */
