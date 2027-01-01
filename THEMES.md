@@ -156,3 +156,13 @@ is higher than the installed one, Zam offers the update.
 The build fails with one line per problem: a bad id, version, base or colour,
 a colour key that is not a Zam token, or CSS that breaks a rule above. Fix the
 source and run it again.
+
+## Credits
+
+- **Paper Light, Paper Dark and Paper AMOLED** are adapted from Zami Paper, the
+  theme of [Zami](https://github.com/leonsilicon/Zami) by
+  [leonsilicon](https://github.com/leonsilicon), GPL-3.0-or-later.
+
+When you adapt a theme from somewhere else, name its author in `author`, put the
+source, licence and your changes in a comment at the top of `theme.css`, and add
+it here.

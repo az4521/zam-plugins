@@ -1,0 +1,19 @@
+{
+    "name": "Paper AMOLED",
+    "base": "amoled",
+    "colors": {
+        "accent": "#6265cb",
+        "background": "#000000",
+        "backgroundSecondary": "#121217",
+        "backgroundTertiary": "#09090d",
+        "backgroundHover": "#282930",
+        "backgroundSelected": "#2c2d39",
+        "textPrimary": "#eeeef3",
+        "textSecondary": "#c0c1cd",
+        "textMuted": "#999ba9",
+        "mention": "#7d7edc",
+        "link": "#a7a9ff",
+        "divider": "#292a33"
+    },
+    "css": "/* Paper, the theme of Zami, by leonsilicon. GPL-3.0-or-later.\n   https://github.com/leonsilicon/Zami\n   Source: packages/com/leonsilicon/zami/plugins/paper.css at commit 0efc6715.\n   Changed for Zam on 2026-12-31: split into light, dark and AMOLED themes,\n   selectors moved to Zam's own class names, sign-in and logo styles left out. */\n:root:root {\n    --zam-accent-text: #a7a9ff;\n    --zam-accent-text-rgb: 167 169 255;\n    --zam-bg-dark: #0d0e12;\n}\n\n/* One quiet surface behind the lists */\n[data-zam-region=\"app\"],\n[data-zam-region=\"space-sidebar\"],\n[data-zam-region=\"room-list\"] {\n    background: var(--zam-bg-tertiary);\n}\n\n/* The chat is a card beside them, on a wide screen */\n[data-zam-region=\"app\"] > .relative.flex-col.flex-shrink-0 ~ main {\n    margin: 8px 8px 8px 0;\n    border: 1px solid var(--zam-divider);\n    border-radius: 12px;\n}\n\n[data-zam-region=\"room-list\"] > .h-12,\n[data-zam-region=\"room-header\"] {\n    box-shadow: none;\n}\n\n[data-zam-region=\"room-list\"] > .h-12 h2,\n[data-zam-region=\"room-header\"] h2 {\n    font-size: 0.9375rem;\n    font-weight: 600;\n}\n\n/* Rooms: rounded rows, the open one a plain tint */\n[data-zam-region=\"room-list\"] > .overflow-y-auto {\n    padding: 8px;\n}\n\n[data-zam-region=\"room-list\"] [data-room-id],\n[data-zam-region=\"room-list\"] [data-room-id] > div > button {\n    border-radius: 6px;\n}\n\n[data-zam-region=\"room-list\"] .selected-room {\n    border-inline-start-color: var(--zam-bg-selected);\n    background: var(--zam-bg-selected);\n}\n\n/* Messages and the message box */\n.own-bubble,\n.other-bubble {\n    border-radius: 10px;\n}\n\n.other-bubble {\n    background-color: var(--zam-bg-secondary);\n    border: 1px solid var(--zam-divider);\n}\n\n.input-box {\n    background-color: var(--zam-bg-secondary);\n    border: 1px solid var(--zam-divider);\n    border-radius: 10px;\n}\n\n.input-box:focus-within {\n    border-color: var(--zam-accent);\n}"
+}

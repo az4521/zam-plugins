@@ -1,0 +1,21 @@
+{
+    "name": "Paper Light",
+    "version": "1.0.0",
+    "description": "Neutral white surfaces, an indigo accent and the chat as a card. From the Zami app.",
+    "author": "leonsilicon",
+    "base": "light",
+    "colors": {
+        "accent": "#5356bd",
+        "background": "#ffffff",
+        "backgroundSecondary": "#f8f8fb",
+        "backgroundTertiary": "#f2f2f6",
+        "backgroundHover": "#eaeaef",
+        "backgroundSelected": "#e6e6f1",
+        "textPrimary": "#1c1d24",
+        "textSecondary": "#454754",
+        "textMuted": "#626474",
+        "mention": "#7074d5",
+        "link": "#5355b6",
+        "divider": "#e2e2eb"
+    }
+}

@@ -1,0 +1,21 @@
+{
+    "name": "Paper AMOLED",
+    "version": "1.0.0",
+    "description": "True black with neutral greys, an indigo accent and the chat as a card. From the Zami app.",
+    "author": "leonsilicon",
+    "base": "amoled",
+    "colors": {
+        "accent": "#6265cb",
+        "background": "#000000",
+        "backgroundSecondary": "#121217",
+        "backgroundTertiary": "#09090d",
+        "backgroundHover": "#282930",
+        "backgroundSelected": "#2c2d39",
+        "textPrimary": "#eeeef3",
+        "textSecondary": "#c0c1cd",
+        "textMuted": "#999ba9",
+        "mention": "#7d7edc",
+        "link": "#a7a9ff",
+        "divider": "#292a33"
+    }
+}

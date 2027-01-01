@@ -1,0 +1,71 @@
+/* Paper, the theme of Zami, by leonsilicon. GPL-3.0-or-later.
+   https://github.com/leonsilicon/Zami
+   Source: packages/com/leonsilicon/zami/plugins/paper.css at commit 0efc6715.
+   Changed for Zam on 2026-12-31: split into light, dark and AMOLED themes,
+   selectors moved to Zam's own class names, sign-in and logo styles left out. */
+:root:root {
+    --zam-accent-text: #5355b6;
+    --zam-accent-text-rgb: 83 85 182;
+    --zam-bg-dark: #e7e7ee;
+}
+
+/* One quiet surface behind the lists */
+[data-zam-region="app"],
+[data-zam-region="space-sidebar"],
+[data-zam-region="room-list"] {
+    background: var(--zam-bg-tertiary);
+}
+
+/* The chat is a card beside them, on a wide screen */
+[data-zam-region="app"] > .relative.flex-col.flex-shrink-0 ~ main {
+    margin: 8px 8px 8px 0;
+    border: 1px solid var(--zam-divider);
+    border-radius: 12px;
+}
+
+[data-zam-region="room-list"] > .h-12,
+[data-zam-region="room-header"] {
+    box-shadow: none;
+}
+
+[data-zam-region="room-list"] > .h-12 h2,
+[data-zam-region="room-header"] h2 {
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+/* Rooms: rounded rows, the open one a plain tint */
+[data-zam-region="room-list"] > .overflow-y-auto {
+    padding: 8px;
+}
+
+[data-zam-region="room-list"] [data-room-id],
+[data-zam-region="room-list"] [data-room-id] > div > button {
+    border-radius: 6px;
+}
+
+[data-zam-region="room-list"] .selected-room {
+    border-inline-start-color: var(--zam-bg-selected);
+    background: var(--zam-bg-selected);
+}
+
+/* Messages and the message box */
+.own-bubble,
+.other-bubble {
+    border-radius: 10px;
+}
+
+.other-bubble {
+    background-color: var(--zam-bg-secondary);
+    border: 1px solid var(--zam-divider);
+}
+
+.input-box {
+    background-color: var(--zam-bg-secondary);
+    border: 1px solid var(--zam-divider);
+    border-radius: 10px;
+}
+
+.input-box:focus-within {
+    border-color: var(--zam-accent);
+}
