@@ -2295,6 +2295,7 @@ function messageOf(error, fallback = t("somethingWrong")) {
 var AVATAR_GLYPH = "span.initials-glyph";
 var AVATAR_SELECTOR = ['[data-zam-region="timeline"] [data-sender]', "[data-user-id]", '[data-zam-region="app"]', ".fixed.inset-0.isolate"].flatMap((scope) => [`${scope} img`, `${scope} ${AVATAR_GLYPH}`]).join(", ");
 var MEMBER_ROW_SELECTOR = '[data-zam-region="member-list"] [data-user-id]';
+// Matches room rows too: see isDmRow.
 var DM_ROW_SELECTOR = '[data-zam-region="room-list"] [data-room-id]';
 var AVATAR_DECOR_SCALE = 1.3;
 var AVATAR_BOX_MIN_PX = 12;
@@ -2316,6 +2317,11 @@ function isOwnOverlay(el) {
   } catch {
     return false;
   }
+}
+// A room row's button is the row's own child; a DM row wraps its button. A
+// two-person room in the Rooms list is not a DM row: no nameplate there.
+function isDmRow(row) {
+  return ![...row.children].some((child) => child.tagName.toLowerCase() === "button");
 }
 function avatarBoxOf(img) {
   try {
@@ -3422,7 +3428,7 @@ function installOverlays(zam, store) {
     zam.dom.observe(DM_ROW_SELECTOR, {
       added(el) {
         const roomId = el.getAttribute("data-room-id");
-        if (!roomId) return;
+        if (!roomId || !isDmRow(el)) return;
         dmRows.set(el, roomId);
         paintDmRow(el, roomId);
         return () => {
