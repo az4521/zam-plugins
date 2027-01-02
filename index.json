@@ -256,8 +256,8 @@
             "description": "A shared kanban board for this room: cards in columns that everyone can add to, move, edit and filter, kept as a log of changes so edits at the same time do not overwrite each other.",
             "author": "Zam",
             "path": "widgets/com.zam.project-board/widget.html",
-            "sha256": "706727432cbf87302ea087358d46e4d0d819072b084d80f1f95c6a2ebafeb0e9",
-            "size": 51499,
+            "sha256": "17bd3b2c5f968521b1cc12dd5e0fe5dab305f081bfd408655a817d30c3ce99c9",
+            "size": 52694,
             "icon": {
                 "path": "widgets/com.zam.project-board/icon.png",
                 "sha256": "bf808a110774f961d4a234cc802a0e842f9c33c34733bdccbe755eda4f17b562",
