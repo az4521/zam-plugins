@@ -1,0 +1,19 @@
+{
+    "id": "com.zam.project-board",
+    "name": "Project Board Commands",
+    "version": "1.0.0",
+    "description": "Add cards to the room's project board from chat with /issue, /bug and /feature, or with the Add to project board action on a message.",
+    "author": "az4521",
+    "entry": "main.js",
+    "minAppVersion": "1.56.0",
+    "capabilities": ["commands", "messages:read", "messages:send", "rooms:read", "unsafe"],
+    "settings": [
+        {
+            "key": "announce",
+            "type": "toggle",
+            "label": "Post a notice when a card is added",
+            "default": false,
+            "description": "Posts a short notice in the room when a card is added from chat."
+        }
+    ]
+}

@@ -1,0 +1,17 @@
+{
+    "format": 1,
+    "id": "com.zam.project-board",
+    "name": "Project Board",
+    "version": "1.0.0",
+    "description": "A shared kanban board for this room: cards in columns that everyone can add to, move, edit and filter, kept as a log of changes so edits at the same time do not overwrite each other.",
+    "author": "Zam",
+    "capabilities": [
+        "org.matrix.msc2762.send.event:moe.crafty.project_board",
+        "org.matrix.msc2762.receive.event:moe.crafty.project_board",
+        "org.matrix.msc2762.send.event:moe.crafty.project_board.ping",
+        "org.matrix.msc2762.receive.event:moe.crafty.project_board.ping",
+        "org.matrix.msc2762.receive.state_event:m.room.create",
+        "org.matrix.msc2762.receive.state_event:m.room.member",
+        "org.matrix.msc4039.download_file"
+    ]
+}

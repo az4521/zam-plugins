@@ -20,6 +20,16 @@
         "55918"
       ],
       "port": 55918
+    },
+    {
+      "name": "board-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/preview-server.mjs",
+        "widgets/com.zam.project-board",
+        "55919"
+      ],
+      "port": 55919
     }
   ]
 }

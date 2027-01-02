@@ -88,6 +88,14 @@
             "description": "Preview and edit documents locally with ranuts/document.",
             "author": "victorewik",
             "path": "plugins/es.victorewik.docspreview"
+        },
+        {
+            "id": "com.zam.project-board",
+            "name": "Project Board Commands",
+            "version": "1.0.0",
+            "description": "Add cards to the room's project board from chat with /issue, /bug and /feature, or with the Add to project board action on a message.",
+            "author": "az4521",
+            "path": "plugins/com.zam.project-board"
         }
     ],
     "widgets": [
@@ -239,6 +247,21 @@
                 "path": "widgets/com.zam.pizza-panic/icon.png",
                 "sha256": "8dc305fa73a7ddf1b462062f96e2eedd843bd4ce10a3c513f78bd15596f50b08",
                 "size": 49086
+            }
+        },
+        {
+            "id": "com.zam.project-board",
+            "name": "Project Board",
+            "version": "1.0.0",
+            "description": "A shared kanban board for this room: cards in columns that everyone can add to, move, edit and filter, kept as a log of changes so edits at the same time do not overwrite each other.",
+            "author": "Zam",
+            "path": "widgets/com.zam.project-board/widget.html",
+            "sha256": "706727432cbf87302ea087358d46e4d0d819072b084d80f1f95c6a2ebafeb0e9",
+            "size": 51499,
+            "icon": {
+                "path": "widgets/com.zam.project-board/icon.png",
+                "sha256": "bf808a110774f961d4a234cc802a0e842f9c33c34733bdccbe755eda4f17b562",
+                "size": 4586
             }
         },
         {

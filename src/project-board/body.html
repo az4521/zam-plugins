@@ -1,0 +1,71 @@
+<body>
+    <header class="top">
+        <h1 class="title">Project Board</h1>
+        <div class="tools">
+            <input id="search" type="search" placeholder="Search cards" aria-label="Search cards" maxlength="200" />
+            <select id="fType" aria-label="Filter by type">
+                <option value="">All types</option>
+                <option value="task">Task</option>
+                <option value="bug">Bug</option>
+                <option value="feature">Feature</option>
+            </select>
+            <select id="fWho" aria-label="Filter by assignee"></select>
+            <button id="refresh" type="button">Refresh</button>
+            <button id="newCard" type="button" class="primary">New card</button>
+        </div>
+    </header>
+    <p id="notice" class="notice" hidden></p>
+    <div id="loadPanel" class="load" role="status">
+        <p id="loadText">Loading the board...</p>
+        <button id="retry" type="button" hidden>Retry</button>
+    </div>
+    <div id="board" class="board" hidden></div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <dialog id="cardDlg" aria-labelledby="dlgTitle">
+        <form id="dlgForm" class="dlg-form">
+            <h2 id="dlgTitle">Edit card</h2>
+            <p id="dlgNote" class="dlg-note" hidden></p>
+            <label>Title
+                <input id="fTitle" type="text" maxlength="200" required />
+            </label>
+            <label>Description
+                <textarea id="fDesc" rows="5" maxlength="4000"></textarea>
+            </label>
+            <div class="row2">
+                <label>Column
+                    <select id="fCol"></select>
+                </label>
+                <label>Type
+                    <select id="fType2">
+                        <option value="task">Task</option>
+                        <option value="bug">Bug</option>
+                        <option value="feature">Feature</option>
+                    </select>
+                </label>
+            </div>
+            <div class="row2">
+                <label>Priority
+                    <select id="fPrio">
+                        <option value="low">Low</option>
+                        <option value="normal">Normal</option>
+                        <option value="high">High</option>
+                    </select>
+                </label>
+                <label>Assignee
+                    <select id="fAssign"></select>
+                </label>
+            </div>
+            <label>Labels
+                <input id="fLabels" type="text" placeholder="Comma separated" />
+            </label>
+            <p id="dlgError" class="dlg-error" role="alert" hidden></p>
+            <p id="dlgMeta" class="dlg-meta"></p>
+            <div class="dlg-actions">
+                <button id="dlgDelete" type="button" class="danger">Delete</button>
+                <span class="spacer"></span>
+                <button id="dlgCancel" type="button">Cancel</button>
+                <button id="dlgSave" type="submit" class="primary">Save</button>
+            </div>
+        </form>
+    </dialog>
+</body>

@@ -48,6 +48,11 @@ then copy it to the web server.
 
 Add `widgets/<id>/widget.html`, run the build, then commit both.
 
+The Project Board is built from `src/project-board/` instead: `node src/project-board/build.mjs`
+(or `pnpm build:project-board`) writes `widgets/com.zam.project-board/`. Its chat commands
+(`/issue`, `/bug`, `/feature`, and the "Add to project board" message action) live in the
+`plugins/com.zam.project-board/` plugin.
+
 ## Working on a theme
 
     pnpm build:themes    checks src/themes/*/ and writes themes/<id>/theme.json

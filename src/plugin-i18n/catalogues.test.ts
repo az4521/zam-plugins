@@ -11,6 +11,7 @@ import {
 const SOURCES: Record<string, () => Promise<Record<string, unknown>>> = {
     "blue-pings": () => import("../../plugins/com.zam.blue-pings/main.js"),
     dice: () => import("../../plugins/com.zam.dice/main.js"),
+    "project-board": () => import("../../plugins/com.zam.project-board/main.js"),
     "emoji-stealer": () => import("../../plugins/com.zam.emoji-stealer/main.js"),
     "member-presence": () =>
         import("../../plugins/org.zam.community.member-presence/main.js"),

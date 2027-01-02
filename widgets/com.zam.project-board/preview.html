@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Project Board - local preview</title>
+        <style>
+            :root {
+                --bg: #1c2230;
+                --ink: #e8e4da;
+                --muted: #9aa392;
+                --line: #333d4d;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                font-family: "Segoe UI", system-ui, sans-serif;
+                background: var(--bg);
+                color: var(--ink);
+                display: flex;
+                flex-direction: column;
+                height: 100vh;
+            }
+            header {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 8px 12px;
+                flex-wrap: wrap;
+                border-bottom: 1px solid var(--line);
+                font-size: 12px;
+            }
+            header h1 {
+                font-size: 15px;
+                margin: 0 8px 0 0;
+            }
+            header button,
+            header select {
+                font: inherit;
+                font-size: 12px;
+                padding: 5px 10px;
+                border-radius: 6px;
+                border: 1px solid var(--line);
+                background: #232c3c;
+                color: var(--ink);
+            }
+            .stage {
+                flex: 1;
+                min-height: 0;
+                padding: 8px;
+                display: flex;
+                justify-content: center;
+            }
+            .frame {
+                width: min(1100px, 100%);
+                height: 100%;
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                background: #fff;
+            }
+            .narrow {
+                width: 375px;
+                max-width: 100%;
+            }
+            body.bare header,
+            body.bare details {
+                display: none;
+            }
+            body.bare .stage {
+                padding: 0;
+            }
+            body.bare .frame {
+                border: 0;
+                border-radius: 0;
+                width: 100%;
+            }
+            #log {
+                margin: 0;
+                height: 110px;
+                overflow: auto;
+                border-top: 1px solid var(--line);
+                padding: 6px 12px;
+                font-size: 11px;
+                color: var(--muted);
+                background: #141a26;
+                white-space: pre-wrap;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <h1>Project Board preview</h1>
+            <label>Theme
+                <select id="theme">
+                    <option value="light">light</option>
+                    <option value="dark">dark</option>
+                </select>
+            </label>
+            <label>Size
+                <select id="size">
+                    <option value="wide">wide</option>
+                    <option value="narrow">375 px</option>
+                </select>
+            </label>
+            <button id="reload" type="button">Reload widget</button>
+            <button id="others" type="button">Someone else edits</button>
+            <span style="color: var(--muted)">Fake Zam host. Flags: ?empty ?failsend ?failread ?norelations ?readonly ?bare</span>
+        </header>
+        <div class="stage">
+            <div class="frame" id="wrap">
+                <iframe id="w" class="frame" title="Project Board" style="width: 100%; height: 100%; border: 0"></iframe>
+            </div>
+        </div>
+        <details id="logbox"><summary style="font-size:12px;color:var(--muted);padding:4px 12px">Host log</summary><pre id="log"></pre></details>
+        <script>
+            const Q = new URLSearchParams(location.search);
+            const BARE = Q.has("bare");
+            const EMPTY = Q.has("empty");
+            const FAIL_SEND = Q.has("failsend");
+            const FAIL_READ = Q.has("failread");
+            const NO_RELATIONS = Q.has("norelations");
+            const READ_ONLY = Q.has("readonly");
+            if (BARE) document.body.classList.add("bare");
+            const WID = "com.zam.project-board";
+            const USER = "@ada:localhost";
+            const OP = "moe.crafty.project_board";
+            const PING = OP + ".ping";
+            const CREATE = "$create";
+            const CAPS = [
+                "org.matrix.msc2762.receive.event:" + OP,
+                "org.matrix.msc2762.receive.event:" + PING,
+                "org.matrix.msc2762.receive.state_event:m.room.create",
+                "org.matrix.msc2762.receive.state_event:m.room.member",
+                "org.matrix.msc4039.download_file",
+            ];
+            if (!READ_ONLY) CAPS.push("org.matrix.msc2762.send.event:" + OP, "org.matrix.msc2762.send.event:" + PING);
+            const log = (s) => {
+                const l = document.getElementById("log");
+                l.textContent += s + "\n";
+                l.scrollTop = l.scrollHeight;
+            };
+
+            // The room: its create event, members, and board events. Board events carry the create
+            // event as their relation, as the widget sends them.
+            let clock = 1700000000000;
+            let seq = 0;
+            const events = [];
+            const members = [
+                { sender: "@ada:localhost", state_key: "@ada:localhost", content: { membership: "join", displayname: "Ada Lovelace" } },
+                { sender: "@grace:localhost", state_key: "@grace:localhost", content: { membership: "join", displayname: "Grace Hopper" } },
+                { sender: "@linus:localhost", state_key: "@linus:localhost", content: { membership: "join", displayname: "Linus T." } },
+                { sender: "@old:localhost", state_key: "@old:localhost", content: { membership: "leave", displayname: "Old Timer" } },
+            ];
+            events.push({ type: "m.room.create", event_id: CREATE, sender: "@ada:localhost", origin_server_ts: clock, state_key: "", content: { creator: "@ada:localhost" } });
+            for (const m of members) events.push({ type: "m.room.member", event_id: "$m" + m.state_key, sender: m.sender, origin_server_ts: clock, state_key: m.state_key, content: m.content });
+
+            function op(sender, kind, id, set, at, relate = true) {
+                const content = { v: 1, kind, id, set };
+                if (relate) content["m.relates_to"] = { rel_type: OP, event_id: CREATE };
+                const ev = { type: OP, event_id: "$op" + ++seq, sender, origin_server_ts: at, content };
+                events.push(ev);
+                return ev;
+            }
+            const T = (n) => clock + n * 1000;
+            if (!EMPTY) {
+                op("@ada:localhost", "column", "c-ideas", { name: "Ideas", rank: "3m" }, T(1));
+                op("@ada:localhost", "card", "k-ci", { title: "Set up CI for the Android build", col: "todo", rank: "5", type: "task", prio: "normal", assignee: "@grace:localhost", labels: ["infra"] }, T(2));
+                op("@grace:localhost", "card", "k-crash", { title: "Crash when sending a reaction to an old message", col: "doing", rank: "5", type: "bug", prio: "high", assignee: "@ada:localhost", labels: ["bug", "timeline"], desc: "Happens on Android 14 only. The reaction picker closes and the app stops.\n\nSteps: open a room older than a week, long press a message, pick any reaction." }, T(3));
+                op("@linus:localhost", "card", "k-dark", { title: "Dark mode for the settings page", col: "review", rank: "5", type: "feature", assignee: "@linus:localhost", labels: ["ui"] }, T(4));
+                op("@ada:localhost", "card", "k-notes", { title: "Write release notes for 1.8", col: "backlog", rank: "5", type: "task", prio: "low" }, T(5));
+                op("@ada:localhost", "card", "k-voice", { title: "Support voice messages in threads", col: "backlog", rank: "6", type: "feature", prio: "normal", assignee: "" }, T(6));
+                op("@grace:localhost", "card", "k-typo", { title: "Fix typo in onboarding", col: "done", rank: "5", type: "task", assignee: "@grace:localhost" }, T(7));
+                op("@ada:localhost", "card", "k-calls", { title: "Video calls drop after sleep", col: "todo", rank: "6", type: "bug", prio: "high", assignee: "@grace:localhost", labels: ["calls"] }, T(8));
+                op("@linus:localhost", "card", "k-offline", { title: "Retry sends when offline", col: "todo", rank: "7", type: "task", assignee: "@old:localhost" }, T(9));
+                op("@ada:localhost", "card", "k-pin", { title: "Pin a message to the top of a room", col: "c-ideas", rank: "5", type: "feature" }, T(10));
+                op("@grace:localhost", "card", "k-ratelimit", { title: "Rate limit errors show a clear message", col: "review", rank: "6", type: "bug", assignee: "@ada:localhost", labels: ["errors", "ux"] }, T(11));
+                op("@linus:localhost", "card", "k-migrate", { title: "Migrate widget storage to the new API", col: "done", rank: "6", type: "task", assignee: "@linus:localhost" }, T(12));
+                op("@ada:localhost", "card", "k-privacy", { title: "Update the privacy policy link", col: "todo", rank: "8", type: "task", prio: "low" }, T(13));
+                op("@ada:localhost", "card", "k-noise", { title: "Quiet notifications at night", col: "backlog", rank: "7", type: "feature", assignee: "" }, T(14));
+                // Later edits from other people: a move, a rename and a new description.
+                op("@grace:localhost", "card", "k-calls", { col: "doing", rank: "6" }, T(20));
+                op("@linus:localhost", "card", "k-offline", { title: "Retry failed sends when offline" }, T(21));
+                op("@ada:localhost", "card", "k-ci", { desc: "Nightly build is red on the Android job since Monday." }, T(22));
+            }
+            const N_SEED = events.length;
+
+            // Pushes go to the widget only for pings (Zam does not push related board events live).
+            const frame = document.getElementById("w");
+            let widgetId = WID;
+            let themeName = "light";
+            let counter = 0;
+            function url() {
+                const p = new URLSearchParams({ widgetId, parentUrl: location.origin + "/preview.html", roomId: "!preview:localhost", userId: USER, theme: themeName, lang: "en" });
+                return "./widget.html?" + p.toString();
+            }
+            function toWidget(action, data) {
+                counter += 1;
+                frame.contentWindow.postMessage({ api: "toWidget", widgetId, requestId: "h" + counter, action, data }, "*");
+            }
+            function boot() {
+                frame.src = url();
+                log("loaded widget, theme " + themeName + (N_SEED ? ", " + N_SEED + " room events" : ", empty room"));
+            }
+            const byTime = (a, b) => a.origin_server_ts - b.origin_server_ts;
+            window.addEventListener("message", (e) => {
+                if (e.source !== frame.contentWindow) return;
+                const m = e.data;
+                if (!m || m.widgetId !== widgetId) return;
+                if (m.api !== "fromWidget") return;
+                log("widget -> host: " + m.action);
+                const reply = (response) => frame.contentWindow.postMessage({ api: "fromWidget", widgetId, requestId: m.requestId, action: m.action, response: response || {} }, "*");
+                const fail = (message) => frame.contentWindow.postMessage({ api: "fromWidget", widgetId, requestId: m.requestId, action: m.action, response: { error: { message } } }, "*");
+                const d = m.data || {};
+                if (m.action === "content_loaded") {
+                    reply({});
+                    toWidget("notify_capabilities", { approved: CAPS });
+                    setTimeout(() => toWidget("theme_change", { name: themeName }), 50);
+                } else if (m.action === "send_event") {
+                    if (FAIL_SEND) {
+                        log("send refused (failsend mode)");
+                        return fail("send refused by host");
+                    }
+                    if (d.type !== OP && d.type !== PING) return fail("not in this preview");
+                    const ev = { type: d.type, event_id: "$me" + ++seq, sender: USER, origin_server_ts: clock + 100000 + seq * 1000, content: d.content };
+                    if (d.type === OP) events.push(ev);
+                    if (d.type === PING) toWidget("send_event", ev);
+                    reply({ room_id: "!preview:localhost", event_id: ev.event_id });
+                } else if (m.action === "org.matrix.msc2876.read_events") {
+                    if (FAIL_READ) return fail("read refused by host");
+                    let list = events.filter((ev) => ev.type === d.type);
+                    if (d.state_key !== undefined) {
+                        list = list.filter((ev) => ev.state_key !== undefined && (d.state_key === true || ev.state_key === d.state_key));
+                    }
+                    list = list.slice().sort(byTime);
+                    if (d.limit) list = list.slice(-d.limit);
+                    reply({ events: list });
+                } else if (m.action === "org.matrix.msc3869.read_relations") {
+                    if (FAIL_READ || NO_RELATIONS) return fail("relations refused by host");
+                    const all = events
+                        .filter((ev) => ev.content && ev.content["m.relates_to"] && ev.content["m.relates_to"].event_id === d.event_id && ev.content["m.relates_to"].rel_type === d.rel_type)
+                        .sort((a, b) => b.origin_server_ts - a.origin_server_ts);
+                    const start = d.from ? Number(String(d.from).slice(1)) : 0;
+                    const limit = d.limit || 100;
+                    const chunk = all.slice(start, start + limit);
+                    const next = start + limit < all.length ? "o" + (start + limit) : undefined;
+                    reply({ chunk, next_batch: next });
+                } else if (m.action === "org.matrix.msc4039.download_file") {
+                    fail("no media in this preview");
+                } else {
+                    reply({});
+                }
+            });
+            const wrap = document.getElementById("wrap");
+            document.getElementById("theme").addEventListener("change", (e) => {
+                themeName = e.target.value;
+                toWidget("theme_change", { name: themeName });
+            });
+            document.getElementById("size").addEventListener("change", (e) => {
+                wrap.classList.toggle("narrow", e.target.value === "narrow");
+            });
+            document.getElementById("reload").addEventListener("click", boot);
+            document.getElementById("others").addEventListener("click", () => {
+                const ev = op("@grace:localhost", "card", "k-g" + ++seq, { title: "Grace's idea: a weekly triage", col: "backlog", rank: "9", type: "feature" }, clock + 200000 + seq * 1000);
+                log("someone else added a card (not pushed live, like Zam): " + ev.event_id);
+                const ping = { type: PING, event_id: "$gping" + seq, sender: "@grace:localhost", origin_server_ts: ev.origin_server_ts + 1, content: { v: 1 } };
+                toWidget("send_event", ping);
+            });
+            boot();
+        </script>
+    </body>
+</html>

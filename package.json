@@ -11,6 +11,7 @@
     "pack:docspreview-editor": "node src/docspreview/editor/pack.mjs",
     "build:teto": "node src/teto-tts/build.mjs",
     "build:video-compressor": "node src/video-compressor/build.mjs",
+    "build:project-board": "node src/project-board/build.mjs",
     "build:widgets": "node scripts/build-widgets.mjs",
     "build:themes": "node scripts/build-themes.mjs",
     "check": "tsc -p src/dpdfnet/tsconfig.json && tsc -p src/whisper/tsconfig.json && tsc -p src/video-compressor/tsconfig.json",
