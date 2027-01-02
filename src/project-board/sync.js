@@ -23,7 +23,7 @@ export function createBoardSync(opts) {
     let seq = 0;
     let status = "loading";
     let root = null; // the room's m.room.create event id, when it could be found
-    let useRelations = false; // whether the last relations read worked
+    let useRelations = false; // whether the last relations read worked and relations have given events
     let loadingNow = false;
     let catchingUp = false;
     let catchAgain = false;
@@ -75,6 +75,9 @@ export function createBoardSync(opts) {
 
     // Reads relation pages newest first, up to the first page holding a settled event. With none
     // settled (the first load, or after a walk that failed) that is every page, up to MAX_PAGES.
+    // Resolves to false when relations have never given an event here. The board may be new, but
+    // Tuwunel also answers with an empty list, not an error, when the room's create event was
+    // backfilled, so the caller must read plain history too.
     async function walkRelations() {
         let from = null;
         const seen = [];
@@ -91,6 +94,7 @@ export function createBoardSync(opts) {
             from = r.next;
         }
         for (const id of seen) settled.add(id);
+        return settled.size > 0;
     }
 
     async function loadAll() {
@@ -104,8 +108,7 @@ export function createBoardSync(opts) {
         let relOk = false;
         if (root) {
             try {
-                await walkRelations();
-                relOk = true;
+                relOk = await walkRelations();
             } catch (_) {
                 relOk = false;
             }
@@ -150,9 +153,8 @@ export function createBoardSync(opts) {
         }
         if (root) {
             try {
-                await walkRelations();
-                useRelations = true;
-                return;
+                useRelations = await walkRelations();
+                if (useRelations) return;
             } catch (_) {
                 useRelations = false; // plain history below; the next read tries relations again
             }

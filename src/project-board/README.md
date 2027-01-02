@@ -49,12 +49,13 @@ Every number in an event is an integer. Unencrypted rooms reject a float (`M_BAD
 - **Relations to the create event.** Zam's history search stops after about 12,500 events, so in a
   busy room old cards would vanish from a plain history read. The server lists an event's relations
   however old they are, so the board reads its ops as relations of the room's create event.
-- **Pings.** Zam (matrix-js-sdk) does not push an event that relates to an event it has not loaded,
-  so other people's boards would not see new ops live. After sending, the widget sends one small
+- **Pings.** Zam up to 1.70.13 (matrix-js-sdk) can drop an event that relates to an event it has not
+  loaded, so a board could miss new ops. After sending, the widget sends one small
   `moe.crafty.project_board.ping` event (debounced, so a burst gives one ping). On a ping, and when
   the page becomes visible, every 60 seconds while visible, and from Refresh, a widget rereads the
   newest relation pages until it meets an event from an earlier finished read.
-- **Fallback.** With relations refused, the widget reads board events with plain history (up to 5000)
+- **Fallback.** With relations refused, or empty (Tuwunel lists none when the room's create event was
+  backfilled from another server), the widget reads board events with plain history (up to 5000)
   but still sends related ops, and tries relations again on the next read. Only a room whose create
   event the host does not give gets ops without the relation.
 

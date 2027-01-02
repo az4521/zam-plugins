@@ -2,7 +2,7 @@
     "format": 1,
     "id": "com.zam.project-board",
     "name": "Project Board",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "A shared kanban board for this room: cards in columns that everyone can add to, move, edit and filter, kept as a log of changes so edits at the same time do not overwrite each other.",
     "author": "Zam",
     "capabilities": [

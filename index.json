@@ -252,12 +252,12 @@
         {
             "id": "com.zam.project-board",
             "name": "Project Board",
-            "version": "1.0.0",
+            "version": "1.0.1",
             "description": "A shared kanban board for this room: cards in columns that everyone can add to, move, edit and filter, kept as a log of changes so edits at the same time do not overwrite each other.",
             "author": "Zam",
             "path": "widgets/com.zam.project-board/widget.html",
-            "sha256": "17bd3b2c5f968521b1cc12dd5e0fe5dab305f081bfd408655a817d30c3ce99c9",
-            "size": 52694,
+            "sha256": "e345afb45256f1d4024a6b32e64e1bf7710cc6b77135f149b00bb94169b3c150",
+            "size": 52709,
             "icon": {
                 "path": "widgets/com.zam.project-board/icon.png",
                 "sha256": "bf808a110774f961d4a234cc802a0e842f9c33c34733bdccbe755eda4f17b562",

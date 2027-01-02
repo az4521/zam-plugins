@@ -39,6 +39,7 @@ function makeHost(opts = {}) {
         readRelations: async (eventId, relType, from, limit) => {
             calls.relations++;
             if (opts.failRelations || opts.failRead) throw new Error("refused");
+            if (opts.emptyRelations) return { chunk: [], next: null };
             const list = store
                 .filter((e) => e.content && e.content["m.relates_to"] && e.content["m.relates_to"].event_id === eventId && e.content["m.relates_to"].rel_type === relType)
                 .sort((a, b) => b.origin_server_ts - a.origin_server_ts);
@@ -116,6 +117,32 @@ describe("load", () => {
         await sync.catchUp();
         expect(sync.board().useRelations).toBe(true);
         expect(sync.board().cards.length).toBe(4);
+    });
+
+    it("reads plain history when the server lists no relations, as Tuwunel does for a backfilled create event", async () => {
+        const fake = makeHost({ emptyRelations: true });
+        seed(fake, 250);
+        const sync = createBoardSync({ host: fake.host, onChange: () => {} });
+        expect(await sync.load()).toBe(true);
+        expect(sync.board().cards.length).toBe(250);
+        expect(sync.board().useRelations).toBe(false);
+        // Added by someone else, and no live event for it: Refresh finds it.
+        fake.addOp("card", "late", { title: "Late", col: "todo", rank: "s" });
+        await sync.catchUp();
+        expect(sync.board().cards.some((c) => c.title === "Late")).toBe(true);
+    });
+
+    it("goes back to relations once a new board has its first card", async () => {
+        const fake = makeHost();
+        const sync = createBoardSync({ host: fake.host, onChange: () => {} });
+        expect(await sync.load()).toBe(true);
+        expect(sync.board().useRelations).toBe(false);
+        fake.addOp("card", "a", { title: "First", col: "todo", rank: "1" });
+        await sync.catchUp();
+        expect(sync.board().useRelations).toBe(true);
+        const reads = fake.calls.readEvents.length;
+        await sync.catchUp();
+        expect(fake.calls.readEvents.length).toBe(reads);
     });
 
     it("fails the load when the create event cannot be read, rather than sending unrelated ops", async () => {
