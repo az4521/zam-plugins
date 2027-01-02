@@ -2368,7 +2368,7 @@ var NOT_FOOTER_SELECTOR = ["[data-chat-area]", ...["room-header", "timeline", "c
 function isFooterAvatar(img, box) {
   try {
     if (isTimelineAvatar(img)) return false;
-    if (img.closest("[data-user-id],[data-room-id]")) return false;
+    if (img.closest("[data-user-id],[data-room-id],[data-nav-pinned]")) return false;
     // The account menu's avatars sit in buttons too, but its rows aren't
     // the account panel: no nameplate there.
     if (img.closest(".fixed.inset-0.isolate")) return false;
@@ -3277,6 +3277,7 @@ function installOverlays(zam, store) {
     return named.length === 1 ? named[0].userId : null;
   }
   // Avatars Zam draws without a user ID in the DOM: a DM row's (its peer),
+  // an unread or pinned DM's on the space rail (likewise),
   // a voice room's call roster in the room list, and the call screen's
   // participant tiles (both looked up by the name shown beside them), and the
   // account menu's avatars (its own, and the Switch Accounts rows).
@@ -3284,6 +3285,9 @@ function installOverlays(zam, store) {
   // those. Members and m.direct may not be loaded yet, hence a function.
   function lateAvatarResolver(el, box) {
     try {
+      // Pinned rooms that aren't DMs resolve to nobody and stay undecorated.
+      const railRoomId = el.closest("[data-nav-pinned]")?.getAttribute("data-nav-pinned");
+      if (railRoomId) return () => dmPeerOf(railRoomId);
       if (el.closest('[data-zam-region="room-list"]')) {
         const button = el.closest("button");
         if (!button) return null;
@@ -3384,7 +3388,8 @@ function installOverlays(zam, store) {
         const box = avatarBoxOf(el);
         if (!box) return;
         try {
-          if (el.closest('[data-zam-region="space-sidebar"]')) return;
+          // The rail's space icons are nobody's avatar; its DMs are.
+          if (el.closest('[data-zam-region="space-sidebar"]') && !el.closest("[data-nav-pinned]")) return;
         } catch {
         }
         if (isTimelineAvatar(el) && !isRowAuthorAvatar(el, box)) return;
@@ -4750,8 +4755,10 @@ var PROFILE_DECORATIONS_CSS = `
    message group, when shorter than the decoration, it grew the scroll height
    and the bottom-anchored timeline pushed that message up off the composer.
    Layout containment turns the anchor's overflow into ink overflow: still
-   painted, no longer scrollable. */
-[data-zam-region="timeline"] :has(> [data-pd-avatar]) {
+   painted, no longer scrollable. The narrow space rail has the same problem
+   sideways with large decorations. */
+[data-zam-region="timeline"] :has(> [data-pd-avatar]),
+[data-zam-region="space-sidebar"] :has(> [data-pd-avatar]) {
     contain: layout;
 }
 .zam-pd-frame {
