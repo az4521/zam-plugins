@@ -2473,6 +2473,18 @@ function installOverlays(zam, store) {
       applied.delete(key);
     }
   };
+  /** Undoes one trackStyle() call, given the property names it set. */
+  const untrackStyle = (el, names) => {
+    const applied = inlineStyles.get(el);
+    const key = [...names].sort().join(",");
+    const prev = applied?.get(key);
+    if (!prev) return;
+    applied.delete(key);
+    try {
+      prev.handle.dispose();
+    } catch {
+    }
+  };
   /** Positions with "relative" once, without a style read on every repaint. */
   const positioned = /* @__PURE__ */ new WeakSet();
   const ensurePositioned = (el) => {
@@ -3010,6 +3022,9 @@ function installOverlays(zam, store) {
       kids.add(child);
     }
   }
+  // An image nameplate's styles on a row, and on the account panel.
+  const PLATE_IMAGE_PROPS = ["background-image", "background-size", "background-position", "border-radius"];
+  const PLATE_BAR_PROPS = ["--pd-np-image"];
   function paintMemberRow(row, userId, options) {
     const decorations = store.getCached(userId);
     const image = nameplateUrl(decorations);
@@ -3051,6 +3066,10 @@ function installOverlays(zam, store) {
       return;
     }
     if (video && isVideoValue(video)) {
+      // The row may have had an image nameplate until now (account switched,
+      // or nameplate changed): it would show through a transparent video.
+      untrackStyle(row, PLATE_IMAGE_PROPS);
+      untrackStyle(row, PLATE_BAR_PROPS);
       const url = store.videoUrl(video.mxc);
       const still = store.videoPosterUrl(video.mxc);
       if (!url && !still) {
